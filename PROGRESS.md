@@ -2286,3 +2286,9 @@ Plan and record: `CHANGE_PLAN.md` §33. Design: `DESIGN.md` §3.13. Player notes
 - Small edits in other areas' files (listed in handoff 32): `ui/menus.ts`, `ui/menu.ts` (the quality buttons),
   `render/terrainMesh.ts` (the ground's exact skip), `render/ants/antRenderer.ts` and `saiyHair.ts`, `render/view.ts`,
   `game/profile.ts`, `main.ts`.
+- Checks: `npm test` (1,239 checks) and the determinism check pass; `same.sh` ALL SAME against `main` (the simulation
+  worker's bundle is byte-identical); build OK; golden shots as a regression check — every difference is in the
+  out-of-focus bands (SSIM ≥ 0.995 at viewing size), the ground's skip pixel-identical. Blind reviews: round 1 spotted
+  the half-resolution depth of field where focus fades (fixed), round 2 guessed at chance (cost 0–1 of 10).
+- **Merged** into `main` as `d9e3e08` (game artifact v63, the test build); the review page for the user's ratings:
+  https://claude.ai/artifact/Wkq5duvqEPaS81vTK4atry (db collection `ratings`: V1–V7, A, D1). Handoff 32.
