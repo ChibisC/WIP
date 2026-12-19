@@ -1448,7 +1448,7 @@ const living = (w: World, ids: number[]) => ids.filter((id) => w.antById.get(id)
   resetCache();
   const st = settings();
   check('settings: they survive a reload', st.uiScale === 1.15 && st.volume.music === 0.2 && st.volume.master === 0.8 && st.volume.combat === 0.8 && st.muted && bindingsOf(st).dig === 'KeyR' && Object.keys(st.bindings).length === 2, JSON.stringify(st.bindings));
-  const junk = sanitizeSettings({ quality: 'ultra', uiScale: 9, volume: { master: 7, creatures: NaN }, bindings: { nonsense: 'KeyQ', dig: '' } } as never);
+  const junk = sanitizeSettings({ quality: 'maximum', uiScale: 9, volume: { master: 7, creatures: NaN }, bindings: { nonsense: 'KeyQ', dig: '' } } as never);
   check('settings: malformed stored values fall back to the defaults', junk.quality === 'auto' && junk.uiScale === 1 && junk.volume.master === 1 && junk.volume.creatures === 0.8 && Object.keys(junk.bindings).length === 0);
   const old = sanitizeSettings({ volume: { master: 0.5, effects: 0.3, ambience: 0.4, music: 0.2 } } as never);
   check('settings: an old single effects slider becomes creatures, combat and interface', old.volume.creatures === 0.3 && old.volume.combat === 0.3 && old.volume.ui === 0.3 && old.volume.narration === 0.8);

@@ -2270,3 +2270,19 @@ Plan and record: `CHANGE_PLAN.md` §33. Design: `DESIGN.md` §3.13. Player notes
 - **Merged** into `main` as `80eaac8` (game artifact v62, the test build with the Lag Hunt); handoff 31. The golden
   shots it could touch (the Saiy-Ant close-up, both fights) identical to `main`.
 
+
+## 2026-12-18 — Performance v8, batch 1: the graphics may change for speed (claude/performance/08-spec-performance-v8-optimize-graphics.md, CHANGE_PLAN §perf-2026-12-18)
+- **The rule now:** looks as good, runs much better (user 2026-12-18). Every change has its own switch (`render/gfx.ts`:
+  `?v8=0`, `?v8off=…`), before/after pictures, a blind review by a fresh agent, a measured gain and the user's rating
+  on the review page; a rejected change is switched off alone.
+- **Batch 1:** the Saiy-Ants' middle-distance model without the locks' strands (the user's open choice from v7, decided
+  under the new rule; 5078 → 4088 triangles, the close model unchanged; the four saiy morph hashes re-baselined);
+  depth of field at half resolution where it is wide (the fade into focus stays at full resolution after the first blind
+  review spotted it); ambient occlusion with 8 samples; the Retina upscale with 5 taps; the ground skipping layers that
+  cannot show (exact); a close-detail budget for crowds (about 60 close models per area; Retina picks detail by the
+  pixels drawn). Build machine: the arena's frame −12 %, its post effects −19 %, the ground −8.5 % on a meadow.
+- **New:** Ultra and Battery saver presets; Auto judges a 30 Hz screen (Low Power Mode) against 30 — it stepped
+  everything down before (issue 8). The bench's effect step and the Lag Hunt time each v8 change on the device.
+- Small edits in other areas' files (listed in handoff 32): `ui/menus.ts`, `ui/menu.ts` (the quality buttons),
+  `render/terrainMesh.ts` (the ground's exact skip), `render/ants/antRenderer.ts` and `saiyHair.ts`, `render/view.ts`,
+  `game/profile.ts`, `main.ts`.
