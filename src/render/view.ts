@@ -22,9 +22,10 @@ import { SurfaceCameraRig } from './cameras';
 import { globalUniforms } from './shaderPatch';
 import { presetForBiome, setCreatureEnvTexture, setCreatureLighting } from './lightPresets';
 import { prof } from '../core/profiler';
+import { gfxNow, lite } from './gfx';
 
 export type ViewSpace = 'surface' | 'nest';
-export type Quality = 'low' | 'medium' | 'high';
+export type Quality = 'low' | 'medium' | 'high' | 'ultra';
 
 export interface QualityPreset {
   pixelRatio: number;
@@ -36,12 +37,16 @@ export interface QualityPreset {
   dof: boolean;
   grassDensity: number;
   lodScale: number;
+  /** performance v8: Ultra — the effects at the screen's full resolution (no 1.5× on Retina) and the full-cost depth of
+   *  field, ambient occlusion and close models (render/gfx.ts lite) */
+  full?: boolean;
 }
 
 export const QUALITY: Record<Quality, QualityPreset> = {
   low: { pixelRatio: 1, shadows: false, shadowSize: 1024, post: false, ao: false, bloom: false, dof: false, grassDensity: 0.35, lodScale: 0.55 },
   medium: { pixelRatio: 1.25, shadows: true, shadowSize: 1024, post: true, ao: false, bloom: true, dof: true, grassDensity: 0.7, lodScale: 0.8 },
   high: { pixelRatio: 2, shadows: true, shadowSize: 2048, post: true, ao: true, bloom: true, dof: true, grassDensity: 1, lodScale: 1 },
+  ultra: { pixelRatio: 2, shadows: true, shadowSize: 2048, post: true, ao: true, bloom: true, dof: true, grassDensity: 1, lodScale: 1, full: true },
 };
 
 interface Transition {
@@ -170,6 +175,7 @@ export class GameView {
   setQuality(q: Quality): void {
     this.quality = q;
     this.preset = QUALITY[q];
+    gfxNow.full = !!this.preset.full;
     // (a new preset starts at its full resolution)
     this.renderScale = 1;
     this.post.sharpen = 0;
@@ -223,7 +229,7 @@ export class GameView {
   /** the share of the canvas's resolution the effects run at before dynamic resolution (1, or 0.75 on Retina at High) */
   get retinaScale(): number {
     const pr = Math.min(window.devicePixelRatio || 1, this.preset.pixelRatio);
-    return !this.fullSharpness && this.preset.post && pr >= 1.9 ? 0.75 : 1;
+    return !this.fullSharpness && !this.preset.full && this.preset.post && pr >= 1.9 ? 0.75 : 1;
   }
 
   /**
@@ -232,7 +238,10 @@ export class GameView {
    * with it — and the user's decision covered the resolution only. Kept at the canvas's pixels.)
    */
   get antLodScale(): number {
-    return this.preset.lodScale;
+    // performance v8 (render/gfx.ts crowdLod, under its "looks as good" rule): on a Retina screen at 1.5× the detail is
+    // picked by the pixels drawn — an ant takes the close model at 70 drawn pixels, as on any other screen (dynamic
+    // resolution's steps do not move it: no detail changes as the resolution breathes)
+    return this.preset.lodScale * (lite('crowdLod') ? this.retinaScale : 1);
   }
 
   setFullSharpness(on: boolean): void {

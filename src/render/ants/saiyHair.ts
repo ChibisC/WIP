@@ -10,18 +10,21 @@
  */
 import * as THREE from 'three';
 import { ellipsoid, transformPts, tube, tmpC } from './antGeometry';
+import { V8 } from '../gfx';
 
 /**
- * The middle-distance model's strands a lock (3). Performance v7: at that distance (an ant 9–70 px long) the 18
- * strands are about a third of a Saiy-Ant's triangles and are drawn mostly thinner than a pixel; `?saiyStrands=N`
- * renders the comparison for the user's choice (render only; the default is the game's look).
+ * The middle-distance model's strands a lock. Performance v7 measured them: at that distance (an ant 9–70 px long) the
+ * 18 strands are about a third of a Saiy-Ant's triangles and are drawn mostly thinner than a pixel. Performance v8
+ * (render/gfx.ts `saiyHair`): none — the six locks, the scalp cap and the root swellings stay; the close-up model keeps
+ * its six strands a lock. `?saiyStrands=N` still renders any count (render only).
  */
 const MID_STRANDS = (() => {
+  const dflt = V8.saiyHair ? 0 : 3;
   try {
     const v = new URLSearchParams(globalThis.location?.search ?? '').get('saiyStrands');
-    return v === null || !(Number(v) >= 0) ? 3 : Math.floor(Number(v));
+    return v === null || !(Number(v) >= 0) ? dflt : Math.floor(Number(v));
   } catch {
-    return 3;
+    return dflt;
   }
 })();
 
