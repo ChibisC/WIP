@@ -145,11 +145,29 @@ void main(){
     col = max(col + uSharp * (col - nb * 0.25), vec3(0.0));
   }
   if (dofOn > 0.5 && uDofHalf > 0.5) {
-    // performance v8 (render/gfx.ts dofHalf): the blur was gathered at half resolution (DOF_BLUR_FRAG); this pixel's
-    // own blur size blends it in — sharp where it is in focus, the half-resolution blur from 1.6 pixels' radius
-    float r0 = coc(vUv) * dofStrength * resolution.y / 1080.0 * 9.0;
-    float t = smoothstep(0.6, 1.6, r0);
-    if (t > 0.0) col = mix(col, texture2D(tBlur, vUv).rgb, t);
+    // performance v8 (render/gfx.ts dofHalf): where the blur is wide (over 3 pixels' radius) it was gathered at half
+    // resolution (DOF_BLUR_FRAG); where focus fades in (0.6–3 px) a 12-tap gather at full resolution, as before, so no
+    // trace of the half resolution shows where detail starts to soften (the blind review saw it there: v8 round 1)
+    float maxR = dofStrength * resolution.y / 1080.0 * 9.0;
+    float r0 = coc(vUv) * maxR;
+    if (r0 > 0.6) {
+      vec3 near = col;
+      if (r0 < 3.0) {
+        vec3 acc = col; float wsum = 1.0;
+        const int M = 12;
+        for (int i = 0; i < M; i++) {
+          float fi = float(i);
+          float rr = sqrt((fi + 0.5) / float(M));
+          float a = fi * 2.39996;
+          vec2 uv = vUv + vec2(cos(a), sin(a)) * rr * r0 / resolution;
+          float w = smoothstep(0.0, 1.0, coc(uv) * maxR / max(rr * r0, 0.001));
+          acc += texture2D(tColor, uv).rgb * w; wsum += w;
+        }
+        near = acc / wsum;
+      }
+      float t = smoothstep(2.0, 3.0, r0);
+      col = t > 0.0 ? mix(near, texture2D(tBlur, vUv).rgb, t) : near;
+    }
   } else if (dofOn > 0.5) {
     float c0 = coc(vUv);
     float maxR = dofStrength * resolution.y / 1080.0 * 9.0;
@@ -210,7 +228,12 @@ precision highp float;
 varying vec2 vUv; uniform sampler2D tColor; uniform sampler2D tDepth;
 ${DEPTH_HELPERS}
 ${COC_GLSL}
-void main(){ gl_FragColor = vec4(texture2D(tColor, vUv).rgb, coc(vUv)); }`;
+uniform vec2 uPx;
+void main(){
+  // (the blur size of the four full-resolution pixels averaged: one depth of four left 2 × 2 steps in the weights)
+  float c = 0.25 * (coc(vUv + vec2(-0.5, -0.5) * uPx) + coc(vUv + vec2(0.5, -0.5) * uPx) + coc(vUv + vec2(-0.5, 0.5) * uPx) + coc(vUv + vec2(0.5, 0.5) * uPx));
+  gl_FragColor = vec4(texture2D(tColor, vUv).rgb, c);
+}`;
 
 /**
  * Pass 2 at half resolution: the same 22-tap gather as DOF_FRAG's (in full-resolution pixels, so the blur is as wide),
@@ -422,7 +445,7 @@ export class PostPipeline {
     this.dofPrep = new THREE.ShaderMaterial({
       vertexShader: VERT,
       fragmentShader: DOF_PREP_FRAG,
-      uniforms: { ...depthUniforms(), tColor: { value: this.compRT.texture }, focusDist: { value: 300 }, uTilt: { value: 0.35 } },
+      uniforms: { ...depthUniforms(), tColor: { value: this.compRT.texture }, focusDist: { value: 300 }, uTilt: { value: 0.35 }, uPx: { value: new THREE.Vector2(1, 1) } },
       depthTest: false,
       depthWrite: false,
     });
@@ -511,6 +534,7 @@ export class PostPipeline {
     (this.dof.uniforms.resolution.value as THREE.Vector2).set(this.w, this.h);
     // (the half-resolution blur measures its radius in full-resolution pixels, as DOF_FRAG)
     (this.dofBlur.uniforms.resolution.value as THREE.Vector2).set(this.w, this.h);
+    (this.dofPrep.uniforms.uPx.value as THREE.Vector2).set(1 / this.w, 1 / this.h);
   }
 
   /**
