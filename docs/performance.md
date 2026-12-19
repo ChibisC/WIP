@@ -875,6 +875,10 @@ pair apart (75 %: 2 × 2 traces and grain where focus fades; cost 1–3 of 10) a
 pairs; round 2, after the fade zone went back to full resolution: no blockiness found, guesses at 50–60 % (chance),
 cost 0–1 — "a slightly softer already-blurred band, which a player would not notice".
 
+**The user's ratings** (the review page, 2026-12-18): Saiy-Ant hair 8, depth of field 10, ambient occlusion 10,
+upscale 10, the ground's skip 10, the crowd budget 8, the presets 8, everything together 8 — **approved**, no change
+asked for. The golden set's reference (`docs/performance/golden/before/`) re-rendered at the approved look.
+
 ### New systems, batch 1
 - **Presets:** Auto (default), **Battery saver** (30 frames a second, Auto held at Medium or lower), Low, Medium, High,
   **Ultra** (High at full cost: the effects at 2× on Retina, the full depth of field / occlusion / close models).

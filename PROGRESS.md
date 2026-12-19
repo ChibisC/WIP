@@ -2292,3 +2292,6 @@ Plan and record: `CHANGE_PLAN.md` §33. Design: `DESIGN.md` §3.13. Player notes
   the half-resolution depth of field where focus fades (fixed), round 2 guessed at chance (cost 0–1 of 10).
 - **Merged** into `main` as `d9e3e08` (game artifact v63, the test build); the review page for the user's ratings:
   https://claude.ai/artifact/Wkq5duvqEPaS81vTK4atry (db collection `ratings`: V1–V7, A, D1). Handoff 32.
+- **The user approved batch 1** on the review page (2026-12-18): hair 8, depth of field 10, occlusion 10, upscale 10,
+  ground 10, crowd budget 8, presets 8, all together 8 — every v8 change stays on. The golden set's reference
+  re-rendered at the approved look (`docs/performance/golden/before/`, regression check from here on).
