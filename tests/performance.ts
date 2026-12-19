@@ -330,11 +330,12 @@ function check(name: string, ok: boolean, detail = ''): void {
       for (let k = 0; k < a.length; k++) if (!Object.is(a[k], b[k])) return false;
       return true;
     };
-    const maps = same(shown.sd, full.sd) && same(shown.soilData, full.soilData) && same(shown.lightData, full.lightData) && same(shown.hexData, full.hexData);
+    const differ = (['sd', 'soilData', 'lightData', 'hexData'] as const).filter((n) => !same(shown[n], full[n]));
+    const maps = differ.length === 0;
     check(
       'nest terrain: dig orders and progress no longer recompute the signed distance; the shown nest ends with the same mesh, distance and textures as a full rebuild',
       equal && maps && sdRuns <= carves,
-      `${updates} updates, ${carves} carved: the distance computed ${sdRuns} times; mesh ${equal ? 'same' : 'DIFFERS'}, maps ${maps ? 'same' : 'DIFFER'}`,
+      `${updates} updates, ${carves} carved: the distance computed ${sdRuns} times; mesh ${equal ? 'same' : 'DIFFERS'}, maps ${maps ? 'same' : `DIFFER (${differ.join(', ')})`}`,
     );
   }
 

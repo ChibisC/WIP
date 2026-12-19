@@ -1994,3 +1994,37 @@ largest (`tools/perf/arenaStress.ts`, issue 5: watch), their drawing ~1.6× an o
 the hair locks' strands on the middle-distance model; the comparison and its costs went to the user, the game's look
 unchanged until they choose: `?saiyStrands=N`). `same.sh` ALL SAME. Next: the user's Lag Hunt reports from the Mac
 and the iPhone/iPad, then the next cycle from them.
+
+## §perf-2026-12-18. Performance v8 — the graphics may change for speed, tastefully; new systems that help (user spec 2026-12-18, claude/performance/08-spec-performance-v8-optimize-graphics.md) — branch `perf/v8-graphics`
+The user lifted the pixel-identical rule: "You may change the graphics in ways that make the game run better, and add
+new elements to the game that help performance, as long as the changes aren't so drastic that the game looks bad."
+The rule now: looks as good, runs much better — before/after pictures at the zooms that matter, a blind review, a
+measured gain, and the user's rating per change (rejected ones are switched off). The close-up view keeps full detail;
+the species' signature features, the realism look and readable units stay. The simulation never changes.
+
+Every v8 change has its own switch (`render/gfx.ts`: `?v8=0` all off, `?v8off=a,b`), so one build renders the before and
+after pictures, the benchmark's effect step times each change on the user's device ("v8 undone: …"), and a change the
+user rejects is turned off alone.
+
+Blocked before v8 (issue list, handoffs 26–31): the Saiy-Ant hair strands (issue 6), the arena's 8 M triangles (the
+close model at the canvas's pixels), depth of field at full resolution (8.6 ms on the Mac at 2×), ambient occlusion
+(6.0 ms), shadows (5.8 ms), the ground's fragment shader (half the scene pass on the build machine), the nest's ground.
+
+Batch 1:
+1. `saiyHair` — the Saiy-Ants' middle-distance model: the six locks without their strands (locks, scalp cap and root
+   swellings kept; close-up unchanged). Re-baselines the four saiy morph hashes only.
+2. `dofHalf` — depth of field gathered at half resolution (one texture a tap: colour + blur size), blended in by each
+   pixel's own blur size at full resolution.
+3. `aoLite` — ambient occlusion with 8 samples instead of 12; the occlusion carries its linear depth (half floats) so
+   the blur reads one texture a tap (the packing is always on: it changes nothing visible).
+4. `upscaleLite` — the Retina upscale with the five-tap Catmull-Rom (the corners' ~2 % weights dropped).
+5. `groundSkip` — the ground does not sample a layer whose highest possible blend score is below the blend's reach: the
+   same pixels exactly, 6 texture taps fewer for each layer left out.
+6. `crowdLod` — the ants' detail picked by the pixels drawn on Retina (1.5×), and a close-detail budget: about 60 ants
+   at the close model on screen per area (the threshold rises in a crowd, the rest cross-fade to the middle model; an
+   ant over 175 px always has the close model).
+New systems, batch 1: the presets Low, Medium, High, **Ultra** (High at full cost: effects at the full 2×, the old
+depth of field / occlusion / close models), **Battery saver** (30 frames a second, Auto held at Medium or lower), and
+Auto fixed for screens held to 30 Hz (it stepped everything down for nothing in Low Power Mode).
+Then: the review page with the pairs and gains, a test build, the user's ratings and Lag Hunt; batch 2 from them
+(shadows, the nest ground, effect budgets, crowd animation rates, caching).

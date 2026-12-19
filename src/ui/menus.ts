@@ -8,7 +8,7 @@ import { MISSIONS, missionDef, missionOf } from '../sim/missions';
 import { SPECIES } from '../sim/species';
 import { creditsHtml } from './credits';
 import { BUILD_ID } from '../net/messages';
-import { Quality } from '../render/view';
+import { QUALITY_CHOICES, qualityLabel, qualityTip } from '../game/autoQuality';
 import { button, el, esc, shield } from './dom';
 import { ICONS } from './icons';
 import { copyLagReport } from './lagReport';
@@ -253,14 +253,17 @@ export class Menus {
     m.appendChild(el('h3', '', 'Quality'));
     const r2 = el('div', 'row');
     const aq = this.s.autoQuality;
-    for (const q of ['auto', 'low', 'medium', 'high'] as Array<Quality | 'auto'>) {
-      const on = q === 'auto' ? aq.enabled : !aq.enabled && this.s.view.quality === q;
-      const tip = q === 'auto' ? `Graphics quality follows the frame rate (now ${this.s.view.quality})` : `Graphics quality: ${q}`;
-      const b = button(on ? 'on' : '', q[0].toUpperCase() + q.slice(1), tip, () => {
-        aq.enabled = q === 'auto';
+    for (const q of QUALITY_CHOICES) {
+      const on = q === 'auto' ? aq.enabled && !aq.battery : q === 'battery' ? aq.enabled && aq.battery : !aq.enabled && this.s.view.quality === q;
+      const tip = q === 'auto' ? `Graphics quality follows the frame rate (now ${this.s.view.quality})` : qualityTip(q);
+      const b = button(on ? 'on' : '', qualityLabel(q), tip, () => {
+        aq.choose(q);
         if (q === 'auto') aq.ceiling = 'high';
+        else if (q === 'battery') this.s.view.setQuality('medium');
         else this.s.view.setQuality(q);
         updateSettings({ quality: q });
+        // (Battery saver holds the game to 30 frames a second; leaving it gives back the frame-rate setting)
+        this.s.loop.frameCap = frameCapOf(settings());
         for (const x of Array.from(r2.children)) x.classList.remove('on');
         b.classList.add('on');
       });

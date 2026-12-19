@@ -4,8 +4,18 @@
  * stay fast, resolution comes back first, then the preset (never above where it started).
  */
 import type { GameView, Quality } from '../render/view';
+import type { QualityChoice } from './profile';
 import { TOUCH } from '../core/device';
 import { prof } from '../core/profiler';
+import { display } from '../core/display';
+
+/**
+ * The preset a graphics choice starts at (performance v8): Auto at `autoStart` (phones and tablets a step lower), Battery
+ * saver at Medium (it never goes above it), any other choice as itself.
+ */
+export function startQuality(choice: QualityChoice, autoStart: Quality): Quality {
+  return choice === 'auto' ? autoStart : choice === 'battery' ? 'medium' : choice;
+}
 
 /**
  * The phone and tablet GPU memory budget (performance pass): the browser shares the device's memory with the page,
@@ -25,6 +35,15 @@ export class AutoQuality {
   private ema = 16;
   /** last change, for the debug overlay */
   lastChange = '';
+  /** performance v8: Battery saver — Auto held at Medium or lower and judged against 30 frames a second */
+  battery = false;
+
+  /** Follow a graphics choice (performance v8): Auto and Battery saver adjust as they play; the presets stay put. */
+  choose(choice: QualityChoice): void {
+    this.enabled = choice === 'auto' || choice === 'battery';
+    this.battery = choice === 'battery';
+    this.ceiling = this.battery || TOUCH ? 'medium' : 'high';
+  }
 
   private memT = 0;
 
@@ -37,6 +56,8 @@ export class AutoQuality {
     const ms = realDt * 1000;
     this.ema = this.ema * 0.9 + ms * 0.1;
     const i = ORDER.indexOf(view.quality);
+    // (Ultra is never Auto's: a manual pick only)
+    if (i < 0) return;
     // the phone memory budget comes first
     const mem = TOUCH ? prof.gpuMB() : 0;
     this.memT = mem > MOBILE_GPU_BUDGET_MB ? this.memT + realDt : 0;
@@ -46,9 +67,13 @@ export class AutoQuality {
       this.memT = 0;
       return;
     }
-    // (frame-time targets: 60 fps, or the cap's rate)
-    const target = cap > 0 ? 1000 / cap : 1000 / 60;
-    const fast = cap > 0 ? this.ema < target * 1.03 && prof.cpuMs.ema < target * 0.45 : this.ema < target * 0.66;
+    // (frame-time targets: 60 fps, or the cap's rate — and never faster than the display: performance v8 found that a
+    // screen held to 30 Hz (Safari in Low Power Mode) made every frame "slow" against 60, so Auto stepped the
+    // resolution and the preset all the way down for nothing; a held display is judged as a 30 cap)
+    const held = display.capped && display.hz > 0 ? display.hz : 0;
+    const rate = cap > 0 && held > 0 ? Math.min(cap, held) : cap > 0 ? cap : held;
+    const target = rate > 0 ? 1000 / rate : 1000 / 60;
+    const fast = rate > 0 ? this.ema < target * 1.03 && prof.cpuMs.ema < target * 0.45 : this.ema < target * 0.66;
     if (this.ema > target * 1.08) {
       this.slowT += realDt;
       this.fastT = 0;
@@ -82,5 +107,25 @@ export class AutoQuality {
       this.fastT = 0;
       this.ema = 14;
     }
+  }
+}
+
+/** The graphics choices in the menus' order (performance v8: Battery saver and Ultra added). */
+export const QUALITY_CHOICES: QualityChoice[] = ['auto', 'battery', 'low', 'medium', 'high', 'ultra'];
+
+export function qualityLabel(q: QualityChoice): string {
+  return q === 'battery' ? 'Battery saver' : q[0].toUpperCase() + q.slice(1);
+}
+
+export function qualityTip(q: QualityChoice): string {
+  switch (q) {
+    case 'auto':
+      return 'Graphics quality follows the frame rate';
+    case 'battery':
+      return 'Battery saver: at most 30 frames a second, Medium or lower as needed to hold them smoothly — cooler and longer-lasting on a phone, a tablet or a laptop on battery';
+    case 'ultra':
+      return 'Ultra: High at full cost — the 3D view at the screen’s full resolution, the full depth of field and shading, the closest models for every nearby ant (needs a fast graphics chip)';
+    default:
+      return `Graphics quality: ${q}`;
   }
 }

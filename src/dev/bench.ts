@@ -26,6 +26,10 @@ import { AS, SURFACE } from '../sim/types';
 import { shapeBox } from '../world/mapShapes';
 import { display, probeDisplay } from '../core/display';
 import { DrawWatch, GpuBreakdown, measureGpu, SlowFrame } from './gpuBreakdown';
+import { V8, V8_LABELS, type V8Changes } from '../render/gfx';
+
+/** the v8 changes the effect step undoes one at a time (switchable while playing) */
+const V8_STEPS: Array<keyof V8Changes> = ['dofHalf', 'aoLite', 'upscaleLite', 'groundSkip', 'crowdLod'];
 
 interface SceneDef {
   id: string;
@@ -584,8 +588,12 @@ function runGpuSteps(s: GameSession, cx: number, cz: number, done: (steps: GpuSt
   };
   const P = v.post.settings;
   const keep = { ao: P.ao, bloom: P.bloom, dof: P.dof, post: v.post.enabled, sharp: v.fullSharpness };
+  const v8keep = { ...V8 };
   const steps: Array<{ name: string; on: () => void; off: () => void }> = [
     { name: 'as set', on: () => {}, off: () => {} },
+    // performance v8: each speed change of v8 turned back to the old way, one at a time — a negative "saves" is what the
+    // change gains on this device (render/gfx.ts; the Saiy-Ants' hair is built once, so it is not among them)
+    ...V8_STEPS.map((k) => ({ name: `v8 undone: ${V8_LABELS[k]}`.slice(0, 32), on: () => (V8[k] = false), off: () => (V8[k] = v8keep[k]) })),
     { name: 'ambient occlusion off', on: () => (P.ao = false), off: () => (P.ao = keep.ao) },
     { name: 'bloom off', on: () => (P.bloom = false), off: () => (P.bloom = keep.bloom) },
     { name: 'depth of field off', on: () => (P.dof = false), off: () => (P.dof = keep.dof) },
@@ -942,7 +950,7 @@ function fmtScene(r: SceneResult): string[] {
       out.push(
         (g.frames < 5
           ? `  ${g.name.padEnd(32)} too slow to measure (${g.frames} frames in 2.5 s)`
-          : `  ${g.name.padEnd(32)} frame ${g.avg.toFixed(1)} ms (p95 ${g.p95.toFixed(1)}, ${g.frames} frames)${g === r.gpuSteps[0] ? '' : `, saves ${(base - g.avg).toFixed(1)} ms`} · main thread ${g.cpu} ms`) +
+          : `  ${g.name.padEnd(32)} frame ${g.avg.toFixed(1)} ms (p95 ${g.p95.toFixed(1)}, ${g.frames} frames)${g === r.gpuSteps[0] ? '' : g.name.startsWith('v8 undone') ? `, the change gains ${(g.avg - base).toFixed(1)} ms` : `, saves ${(base - g.avg).toFixed(1)} ms`} · main thread ${g.cpu} ms`) +
           (g.worst && g.worst > 100 ? ` · longest ${g.worst} ms: ${g.why}` : ''),
       );
   }

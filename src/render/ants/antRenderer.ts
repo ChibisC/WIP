@@ -14,6 +14,7 @@ import { NASUTE_ANT_PATH } from './nasuteMorphs';
 import { ACID_STREAM, AcidFizz, GlueStreams, NASUTE_GLUE } from '../termite/glue';
 import { termiteTime } from '../termite/material';
 import { BALANCE } from '../../sim/balance';
+import { lite } from '../gfx';
 
 /**
  * What the renderer needs to know about one ant this frame. Produced from the
@@ -211,6 +212,13 @@ interface AnimState {
   lodT?: number;
   lodSeen?: number;
 }
+
+/**
+ * Performance v8 (render/gfx.ts crowdLod): about this many ants at the close model on screen at once in one area, and
+ * the threshold raised at most this much (an ant over 70 × 2.5 = 175 px long always has the close model).
+ */
+export const CLOSE_BUDGET = 60;
+const CLOSE_MAX_BOOST = 2.5;
 
 /** LOD cross-fade length (s) and the hysteresis round each switching size (×/÷) */
 const LOD_FADE = 0.25;
@@ -627,6 +635,8 @@ export class AntRenderer {
   /** projected body length (px) thresholds */
   lod0Px = 70;
   lod1Px = 9;
+  /** performance v8 (crowdLod): the close model's threshold multiplier in a crowd (1 = none) */
+  closeBoost = 1;
   minImpostorPx = 7;
   stats = { drawn: 0, lod: [0, 0, 0] };
   private renderer: THREE.WebGLRenderer;
@@ -857,6 +867,14 @@ export class AntRenderer {
     const pxPerMmAt1 = viewportH / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
     const camPos = camera.position;
     const st = this.stats;
+    // performance v8 (render/gfx.ts crowdLod): in a crowd the close model's size threshold rises until at most about
+    // CLOSE_BUDGET ants show it — the nearest keep it, the rest cross-fade to the middle model; an ant drawn larger than
+    // CLOSE_MAX_BOOST × the threshold always has it (the closest zoom keeps full detail)
+    if (lite('crowdLod')) {
+      const n = st.lod[0];
+      if (n > CLOSE_BUDGET) this.closeBoost = Math.min(CLOSE_MAX_BOOST, this.closeBoost * 1.06);
+      else if (n < CLOSE_BUDGET * 0.6) this.closeBoost = Math.max(1, this.closeBoost / 1.03);
+    } else this.closeBoost = 1;
     st.drawn = 0;
     st.lod[0] = st.lod[1] = st.lod[2] = 0;
     this.termites?.begin(frameDt);
@@ -1330,7 +1348,7 @@ export class AntRenderer {
       if (!frustum.intersectsSphere(sphere)) continue;
       const dist = Math.max(1e-3, camPos.distanceTo(vP));
       const px = (rig.length * scale * pxPerMmAt1) / dist;
-      const T0 = this.lod0Px / this.lodScale;
+      const T0 = (this.lod0Px * this.closeBoost) / this.lodScale;
       const T1 = this.lod1Px / this.lodScale;
       let want = px > T0 ? 0 : px > T1 ? 1 : 2;
       if (v.selected && want === 2) want = 1;

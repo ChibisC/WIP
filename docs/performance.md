@@ -846,3 +846,39 @@ download is blocked).
   — at nightfall in the story scene, the wolf spiders' eyeshine (a `PointsMaterial` made the first time it was dark)
   — now made in the pre-warm, hidden (issue 7).
 
+
+## Performance v8: the graphics may change for speed, tastefully (claude/performance/08-spec-performance-v8-optimize-graphics.md, CHANGE_PLAN §perf-2026-12-18)
+The user lifted the pixel-identical rule (2026-12-18): changes to the picture are allowed when they are hard to notice
+and clearly worth the speed. Each change has before/after pictures, a blind review by a fresh agent, a measured gain,
+and the user's rating on the review page; each has its own switch (`render/gfx.ts`: `?v8=0`, `?v8off=…`,
+`?v8=0&v8on=…`), so the benchmark's effect step ("v8 undone: …") and the Lag Hunt (each change undone and redone in
+turn, `dev/gpuBreakdown.ts measureV8`) time it on the user's own device, and a rejected change is switched off alone.
+
+### Batch 1
+| change | what | measured (build machine, SwiftShader: shares, not a device's ms) | picture |
+|---|---|---|---|
+| `saiyHair` | the Saiy-Ants' middle-distance model without the locks' strands (locks, cap, roots kept; close model unchanged) | 5078 → 4088 triangles; 44 Saiy-Ants 1104 → 886 ms (v7) | the v7 comparison sheets; blind review: no difference seen |
+| `dofHalf` | depth of field gathered at half resolution past 3 px of blur; the fade into focus (0.6–3 px) a 12-tap gather at full resolution | the arena: 108 → 67 ms (−38 %; round 1, all at half resolution: −63 %); at the Mac's size it was 13 % of the frame | round 1: SSIM 0.990–0.993 at viewing size, the blind reviewer told it apart by half-resolution traits where focus fades (cost 1–3/10); round 2 (fade zone at full resolution): 0.998–0.999 |
+| `aoLite` | ambient occlusion 8 samples instead of 12; the occlusion carries its linear depth (half floats) for the blur | 51 → 46 ms | largest difference 4/255; blind review: no difference seen |
+| `upscaleLite` | the Retina upscale's Catmull-Rom with 5 taps (the corners' ~2 % weights dropped) | 113 → 88 ms | largest difference 4/255 |
+| `groundSkip` | the ground does not sample a layer whose best possible score is below the blend band | Meadow Pond's match view, alternated: scene 1644/1658 → 1492/1528 ms (−8.5 %) | exact: 0 pixels differ |
+| `crowdLod` | Retina picks the ants' detail by the pixels drawn (1.5×); about 60 close models per area, the threshold rising in a crowd (an ant over 175 px always keeps it) | the arena at the Mac's size: close models 26 → 3 on screen, scene 3258 → 3044 ms | SSIM 0.9995 (Retina crop) |
+
+All together (round 2), the arena fight (735 × 405 at 2×): frame 1645 → 1442 ms (−12 %), the post effects (occlusion, depth of field, bloom, the last pass) 368 → 298 ms (−19 %).
+The scene pass varies ±5 % between runs (the fight moves on): the post passes and the ABAB ground runs are the clean
+numbers. Pictures: 14 golden shots before/after at DPR 1 (SSIM at viewing size ≥ 0.989 in round 1, ≥ 0.995 in round 2), the Retina fight and
+match, each change alone on the shot that shows it best (`tests/browser/v8_gain.py`, `tests/browser/golden.py` with
+`EXTRA=&v8=0`).
+
+**Blind reviews** (a fresh agent, pairs in random order, not told what changed): round 1 told every depth-of-field
+pair apart (75 %: 2 × 2 traces and grain where focus fades; cost 1–3 of 10) and could not tell the occlusion and hair
+pairs; round 2, after the fade zone went back to full resolution: no blockiness found, guesses at 50–60 % (chance),
+cost 0–1 — "a slightly softer already-blurred band, which a player would not notice".
+
+### New systems, batch 1
+- **Presets:** Auto (default), **Battery saver** (30 frames a second, Auto held at Medium or lower), Low, Medium, High,
+  **Ultra** (High at full cost: the effects at 2× on Retina, the full depth of field / occlusion / close models).
+- **Auto at 30 Hz** (issue 8): a display held to 30 Hz (Safari in Low Power Mode) is judged against 30, not 60 — it used
+  to step the resolution and the preset all the way down for nothing.
+- **Measuring on the device:** the bench's effect step undoes each v8 change in turn; the Lag Hunt's GPU scenes do the
+  same while playing (with, without, with, without; 0.8 s each).

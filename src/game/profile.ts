@@ -12,7 +12,7 @@ import { Action, DEFAULT_BINDINGS } from '../core/input';
  * Nothing here touches the simulation.
  */
 
-export type QualityChoice = 'auto' | 'low' | 'medium' | 'high';
+export type QualityChoice = 'auto' | 'battery' | 'low' | 'medium' | 'high' | 'ultra';
 
 /** One slider per mixer bus (Phase 14 audio). */
 export interface Volumes {
@@ -95,7 +95,7 @@ export function sanitizeSettings(p: Partial<Settings> | null): Settings {
   const bindings: Partial<Record<Action, string>> = {};
   for (const [a, k] of Object.entries(p?.bindings ?? {})) if (a in DEFAULT_BINDINGS && typeof k === 'string' && k) bindings[a as Action] = k;
   return {
-    quality: (['auto', 'low', 'medium', 'high'] as const).includes(p?.quality as QualityChoice) ? (p!.quality as QualityChoice) : d.quality,
+    quality: (['auto', 'battery', 'low', 'medium', 'high', 'ultra'] as const).includes(p?.quality as QualityChoice) ? (p!.quality as QualityChoice) : d.quality,
     uiScale: typeof p?.uiScale === 'number' && p.uiScale >= 0.5 && p.uiScale <= 1.5 ? p.uiScale : d.uiScale,
     edgeScroll: typeof p?.edgeScroll === 'boolean' ? p.edgeScroll : d.edgeScroll,
     muted: typeof p?.muted === 'boolean' ? p.muted : d.muted,
@@ -117,6 +117,8 @@ export function sanitizeSettings(p: Partial<Settings> | null): Settings {
 
 /** The frame cap in force: the setting, or 60 on a touch device (a 120 Hz phone at 60 runs cooler) and none elsewhere. */
 export function frameCapOf(s: Settings): number {
+  // (performance v8: Battery saver holds the game to 30 frames a second, whatever the frame-rate setting)
+  if (s.quality === 'battery') return 30;
   if (s.frameCap !== undefined) return s.frameCap;
   try {
     return matchMedia('(pointer: coarse)').matches ? 60 : 0;

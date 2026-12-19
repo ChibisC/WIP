@@ -48,6 +48,7 @@ import { actorIndex, storyOf } from './sim/story/state';
 import { campaign } from './game/campaign';
 import { makeAnt } from './sim/factory';
 import { SURFACE, TREES } from './sim/types';
+import { startQuality } from './game/autoQuality';
 
 installTouchGuards();
 fitMenus();
@@ -183,10 +184,10 @@ function startGame(): void {
         ...(c.map && !mission ? { map: c.map, siteSet: q.get('sites') ? Number(q.get('sites')) : undefined } : {}),
       };
       if (!q.get('play')) updateSettings({ quality: c.quality });
-      const s = new GameSession(canvas, setup, c.quality === 'auto' ? AUTO_START : c.quality);
+      const s = new GameSession(canvas, setup, startQuality(c.quality, AUTO_START));
       await prewarm(s, load);
       s.build = BUILD_ID;
-      s.autoQuality.enabled = c.quality === 'auto';
+      s.autoQuality.choose(c.quality);
       if (q.get('reveal')) s.revealAreas = true;
       if (q.get('nocine')) s.noShots = true;
       // ?delay=N: give single-player an input delay of N ticks, to try the multiplayer pending feedback
@@ -298,10 +299,10 @@ function startGame(): void {
       arena: true,
     };
     if (!q.get('play')) updateSettings({ quality: c.quality });
-    const s = new GameSession(canvas, setup, c.quality === 'auto' ? AUTO_START : c.quality);
+    const s = new GameSession(canvas, setup, startQuality(c.quality, AUTO_START));
     await prewarm(s, load);
     s.build = BUILD_ID;
-    s.autoQuality.enabled = c.quality === 'auto';
+    s.autoQuality.choose(c.quality);
     (window as unknown as { __session: GameSession }).__session = s;
     if (!q.get('noui')) {
       (window as unknown as { __ui: GameUI }).__ui = new GameUI(s, ui);
@@ -376,7 +377,7 @@ function startGame(): void {
       const qc = settings().quality;
       let s: GameSession;
       try {
-        s = new GameSession(canvas, { snapshot: snap.snapshot }, qc === 'auto' ? AUTO_START : qc, snap.header.local);
+        s = new GameSession(canvas, { snapshot: snap.snapshot }, startQuality(qc, AUTO_START), snap.header.local);
       } catch (e) {
         wait.remove();
         title();
@@ -384,7 +385,7 @@ function startGame(): void {
       }
       await prewarm(s, wait);
       s.build = BUILD_ID;
-      s.autoQuality.enabled = qc === 'auto';
+      s.autoQuality.choose(qc);
       (window as unknown as { __session: GameSession }).__session = s;
       (window as unknown as { __ui: GameUI }).__ui = new GameUI(s, ui);
       new DebugOverlay(s, ui);

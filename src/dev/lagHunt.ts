@@ -20,7 +20,13 @@ import { SURFACE } from '../sim/types';
 import { CASTES } from '../sim/species';
 import { arenaRosterCastes, ARENA_ROSTER_SPECIES } from '../sim/arena';
 import { display, probeDisplay } from '../core/display';
-import { measureGpu, type GpuBreakdown } from './gpuBreakdown';
+import { measureGpu, measureV8, type GpuBreakdown, type V8Gain } from './gpuBreakdown';
+import { V8, V8_LABELS, type V8Changes } from '../render/gfx';
+
+/** the v8 changes that can be undone while playing (the Saiy-Ants' hair is built once) */
+const V8_LIVE: Array<keyof V8Changes> = ['dofHalf', 'aoLite', 'upscaleLite', 'groundSkip', 'crowdLod'];
+/** the switches as the page set them */
+const v8keep: V8Changes = { ...V8 };
 
 /** the scenes that end with the GPU breakdown (every pass, then every draw, waited for: where the GPU's time goes —
  *  Safari has no GPU timers; these frames are slow on purpose and are not counted) */
@@ -249,6 +255,8 @@ interface HuntSceneResult {
   slow: Freeze[];
   /** where the GPU's time went at the scene's end (GPU_SCENES) */
   gpu?: GpuBreakdown;
+  /** performance v8: each change's frame interval with it and undone (ms) */
+  v8?: V8Gain[];
 }
 
 export interface HuntState {
@@ -486,7 +494,17 @@ export function runLagHuntScene(s: GameSession, q: URLSearchParams): void {
       measureGpu(s, 6, (g) => {
         clearTimeout(stop);
         r.gpu = g;
-        done();
+        // performance v8: then each speed change undone and redone in turn (about 16 s): what each gains here
+        const stop2 = setTimeout(done, 30000);
+        measureV8(
+          (k, on) => (V8[k as keyof V8Changes] = on && v8keep[k as keyof V8Changes]),
+          V8_LIVE.filter((k) => v8keep[k]),
+          (gains) => {
+            clearTimeout(stop2);
+            r.v8 = gains;
+            done();
+          },
+        );
       });
     } else done();
   };
@@ -560,6 +578,12 @@ export function huntReportText(st: HuntState): string {
       out.push('  the slowest other frames:');
       for (const f of r.slow) out.push(`    ${f.t} s "${f.step}": ${f.ms} ms (main thread ${f.cpu}): ${f.causes.join('; ')} [${f.ctx}]`);
     }
+    if (r.v8?.length)
+      out.push(
+        `v8 changes (each undone in turn while playing; frame ms with it / undone): ${r.v8
+          .map((g) => `${V8_LABELS[g.name as keyof V8Changes] ?? g.name} ${g.on} / ${g.off} (${g.off - g.on >= 0 ? 'gains' : 'costs'} ${Math.abs(g.off - g.on).toFixed(1)})`)
+          .join('; ')}`,
+      );
     if (r.gpu) {
       const g = r.gpu;
       out.push(`  the GPU at the end (every pass waited for, ${g.frames} frames — slower than real ones; the split is what counts): ${g.frameMs.toFixed(0)} ms a frame: ${g.passes.slice(0, 8).map((x) => `${x.name} ${x.ms.toFixed(1)}`).join(', ')}`);
