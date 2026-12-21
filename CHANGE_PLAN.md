@@ -2028,3 +2028,12 @@ depth of field / occlusion / close models), **Battery saver** (30 frames a secon
 Auto fixed for screens held to 30 Hz (it stepped everything down for nothing in Low Power Mode).
 Then: the review page with the pairs and gains, a test build, the user's ratings and Lag Hunt; batch 2 from them
 (shadows, the nest ground, effect budgets, crowd animation rates, caching).
+
+## §ants-2026-12-20. Leafcutters bite only: no sting on the models, no threat display (user 2026-12-20: "leafcutter ants are still seen to have stingers in gameplay, they should only have melee bite attacks and normal walking animations without stingers") — branch `ants/atta-no-sting`
+- Cause: the sim had no sting for any Atta caste (`tests/casteAbilities.ts`), but the models kept the fire ants' sliding
+  sting (`render/ants/morphs.ts` `gaster.sting: true`), and `game/antViews.ts` gave alarmed leafcutters the alarm pose
+  (pose 8: the shader lifts the body on planted legs, waves the raised gaster and slides the sting ¾ out).
+- `morphs.ts`: `sting: false, pore: 0` on `atta_minim/media/soldier/major/queen` (no sting, no acidopore: a plain tip).
+- `antViews.ts`: leafcutters in alarm keep the open jaws and raised antennae, no raised gaster and no alarm pose; a sim
+  alarm pose is cleared for them too; in a fight the gaster 0.1. Attacks unchanged (`antMotion.ts attackPlan`: bites).
+- Tests: `tests/species.ts` "leafcutters bite only". Morph hashes: `atta_*` only. Golden `species_atta.png` re-rendered.

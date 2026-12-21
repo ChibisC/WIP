@@ -2295,3 +2295,17 @@ Plan and record: `CHANGE_PLAN.md` §33. Design: `DESIGN.md` §3.13. Player notes
 - **The user approved batch 1** on the review page (2026-12-18): hair 8, depth of field 10, occlusion 10, upscale 10,
   ground 10, crowd budget 8, presets 8, all together 8 — every v8 change stays on. The golden set's reference
   re-rendered at the approved look (`docs/performance/golden/before/`, regression check from here on).
+
+
+## 2026-12-20 — Leafcutters bite only: no sting on the models, no threat display (branch `ants/atta-no-sting`, CHANGE_PLAN §ants-2026-12-20)
+- The user: "leafcutter ants are still seen to have stingers in gameplay, they should only have melee bite attacks and
+  normal walking animations without stingers". The sim already gave them no sting; the drawing still did: every Atta
+  model had a sting at the gaster tip, and alarmed or fighting leafcutters took the alarm pose, which lifts the body,
+  waves a raised gaster and slides the sting out.
+- **Models:** the five Atta morphs have a plain closed gaster tip (`sting: false, pore: 0`: no sting, no acidopore);
+  morph hashes re-baselined for `atta_*` only; height data unchanged.
+- **Motion:** in alarm a leafcutter opens its jaws and raises its antennae, nothing more: no alarm pose (also when the
+  sim sets it), the gaster level in alarm and 0.1 in a fight (was 0.45 / 0.35). Attacks unchanged (bites).
+- **Checks:** `tests/species.ts` "leafcutters bite only" (no sting in the morph data or the built models, no threat
+  display alarmed or fighting, the fire ant's flagging kept); golden `species_atta.png` re-rendered (20 pixels at the
+  gaster tip).

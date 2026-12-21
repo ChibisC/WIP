@@ -47,7 +47,7 @@ export interface CasteDef {
   grip: number;
   /** body mass used for knockback/drag */
   mass: number;
-  /** venom stacks applied per sting (fire ants, Eciton, Atta workers weakly) */
+  /** venom stacks applied per sting (fire ants, Eciton, hell ants; never the leafcutters, which bite only) */
   sting?: { dps: number; duration: number; maxStacks: number; /** sting only every n-th bite (Eciton: 3; default every bite) */ every?: number };
   /** leafcutter major (user 2026-10-31, after EotU): the automatic taunt (casteAbilities.ts) */
   taunt?: boolean;

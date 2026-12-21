@@ -308,7 +308,8 @@ export function antToView(w: World, a: Ant, out: AntView, space: number, selecte
       out.mandible = a.state === AS.Grapple ? 0.25 + Math.max(0, Math.sin(w.time * 14 + a.id)) * 0.5 : 0.95;
       out.antennaPitch = 0.6;
       out.antennaActivity = 1;
-      out.gaster = cd.sting ? -0.4 : 0.35;
+      // (leafcutters bite only, user 2026-12-20: the gaster stays level, nothing that reads as a sting)
+      out.gaster = cd.sting ? -0.4 : cd.species === 'atta' ? 0.1 : 0.35;
       out.headPitch = -0.15;
       break;
     case AS.Spray: {
@@ -361,9 +362,16 @@ export function antToView(w: World, a: Ant, out: AntView, space: number, selecte
     out.antennaActivity = 1;
     // fire ants flag the gaster high in alarm, the sting out (spec 04 threat display; user rating A11), not mid-attack
     const flag = cd.sting && cd.morph.startsWith('fire_') && a.state !== AS.Attack;
-    out.gaster = Math.max(out.gaster, flag ? 1.15 : cd.sting ? 0.2 : 0.45);
-    if (out.pose === POSE.NONE) out.pose = POSE.ALARM;
+    // leafcutters (user 2026-12-20: "only melee bite attacks and normal walking animations without stingers"): jaws
+    // open and antennae up, but no threat display — the alarm pose lifts the body, waves the gaster and slides a
+    // sting out, which they don't have
+    if (cd.species !== 'atta') {
+      out.gaster = Math.max(out.gaster, flag ? 1.15 : cd.sting ? 0.2 : 0.45);
+      if (out.pose === POSE.NONE) out.pose = POSE.ALARM;
+    }
   }
+  // (the sim sets the alarm pose too, in fights, floods and climbs: leafcutters walk and stand normally instead)
+  if (out.pose === POSE.ALARM && cd.species === 'atta') out.pose = POSE.NONE;
   if (a.pose === POSE.STING) out.gaster = -0.9;
   // a Rapid Sprayer between its shots (back in the attack state for a moment): still reared up, aiming
   if (cd.acid?.kind === 'rapid' && a.state === AS.Attack && a.v < cd.speed * 0.2 && w.time - (rapidShot.get(a.id) ?? -9) < 1) sprayPose(out, 'rapid', 1, cd.length, true);

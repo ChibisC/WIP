@@ -7,7 +7,7 @@
 import { EventBus } from '../src/core/events';
 import { createWorld } from '../src/sim/mapGen';
 import { World } from '../src/sim/world';
-import { Ant, AS, HIT, SURFACE, nestSpace } from '../src/sim/types';
+import { Ant, AS, HIT, POSE, SURFACE, nestSpace } from '../src/sim/types';
 import { makeAnt, makeFood } from '../src/sim/factory';
 import { damageAnt, finisherOn } from '../src/sim/combat';
 import { killAnt } from '../src/sim/antAI';
@@ -23,6 +23,8 @@ import { CommandSchedule, applyCommandsNow } from '../src/sim/commands';
 import { assignGroup, markerRadius, placeMarker } from '../src/sim/markers';
 import { ATTACK_CONTACT, AttackPose, attackPose, neutralPose } from '../src/render/ants/attackPoses';
 import { antToView, blankView } from '../src/game/antViews';
+import { MORPHS } from '../src/render/ants/morphs';
+import { buildAnt } from '../src/render/ants/antGeometry';
 import { spawnCreature } from '../src/sim/creatures/creatureAI';
 
 let failed = 0;
@@ -35,7 +37,7 @@ const run = (w: World, ticks: number) => {
   for (let i = 0; i < ticks; i++) w.step(0.05);
 };
 
-function world(species: Array<'nasutitermes' | 'hell' | 'aurimyrmex' | 'lasius' | 'formica'>, seed = 5): World {
+function world(species: Array<'nasutitermes' | 'hell' | 'aurimyrmex' | 'lasius' | 'formica' | 'atta' | 'solenopsis'>, seed = 5): World {
   return createWorld({ seed, style: 'meadow', width: 700, depth: 700, food: 1, colonies: species.map((s, i) => ({ species: s, player: i === 0, ai: false })) }, new EventBus());
 }
 
@@ -668,6 +670,42 @@ function rampRun(phases: number[], targetCaste = 'formica_soldier'): { dmg: numb
   check('…in a fight every bite lands exactly on the contact of the attack playing (gaps vary with jitter and surge)', bites > 4 && onBeat >= bites - 1, `${onBeat}/${bites} bites on the beat`);
   check('…and the unit cycles through all three attacks, never the same twice running', new Set(seq).size === 3 && !repeats, seq.slice(0, 10).join(','));
   check('Saiy-Ants have no acid: they fight with bites only', !CASTES.aurimyrmex_worker.acid && !CASTES.aurimyrmex_soldier.acid && !CASTES.aurimyrmex_nanitic?.acid);
+}
+
+// ---------------------------------------------------------------- leafcutters bite only (user 2026-12-20)
+// "leafcutter ants are still seen to have stingers in gameplay, they should only have melee bite attacks and normal
+// walking animations without stingers"
+{
+  /** vertices of the sliding sting (the gaster piece flagged 2: antMaterial's sting slide) in a built model */
+  const stingVerts = (morph: string): number => {
+    let n = 0;
+    for (const detail of [0, 1] as const) {
+      const g = buildAnt(MORPHS[morph], detail, 1).geometry;
+      const part = g.getAttribute('aPart');
+      const surf = g.getAttribute('aSurf');
+      for (let i = 0; i < part.count; i++) if (Math.round(part.getX(i)) === 8 && Math.abs(surf.getW(i) - 2) < 0.5) n++;
+    }
+    return n;
+  };
+  const atta = [...SPECIES.atta.castes, SPECIES.atta.queen].map((id) => CASTES[id].morph);
+  check('leafcutters: no caste model has a sting (and no formicine acidopore either)', atta.length === 5 && atta.every((m) => !MORPHS[m].gaster.sting && MORPHS[m].gaster.pore === 0), atta.join());
+  check('…their built models carry no sting vertices (the fire ant still has its sting)', atta.every((m) => stingVerts(m) === 0) && stingVerts('fire_minor') > 0, atta.map((m) => `${m} ${stingVerts(m)}`).join(', '));
+  const w = world(['atta', 'solenopsis']);
+  const p = arena(w);
+  const view = blankView();
+  const look = (caste: string, colony: number, state: number, simPose = 0) => {
+    const a = makeAnt(w, colony, caste, SURFACE, p.x, p.y + colony * 20, 0);
+    a.alarm = 1;
+    a.state = state as Ant['state'];
+    a.pose = simPose as Ant['pose'];
+    antToView(w, a, view, 0, 0);
+    return { pose: view.pose, gaster: view.gaster, mandible: view.mandible };
+  };
+  const calm = ['atta_minim', 'atta_media', 'atta_soldier', 'atta_major'].flatMap((c) => [look(c, 0, AS.Wander), look(c, 0, AS.Attack), look(c, 0, AS.Wander, POSE.ALARM)]);
+  check('…alarmed or fighting, a leafcutter has no threat display: no alarm pose, no sting pose, the gaster level, the jaws open', calm.every((v) => v.pose !== POSE.ALARM && v.pose !== POSE.STING && v.gaster <= 0.15 && v.mandible >= 0.8), calm.map((v) => `${v.pose}/${v.gaster.toFixed(2)}`).join(' '));
+  check('…their attacks are bites (CASTES: no sting, no acid)', ['atta_minim', 'atta_media', 'atta_soldier', 'atta_major', 'atta_queen'].every((c) => !CASTES[c].sting && !CASTES[c].acid));
+  const fire = look('fire_minor', 1, AS.Wander);
+  check('…while an alarmed fire ant still flags its gaster with the sting out', fire.pose === POSE.ALARM && fire.gaster > 1, `${fire.pose}/${fire.gaster}`);
 }
 
 // ---------------------------------------------------------------- species registry, determinism

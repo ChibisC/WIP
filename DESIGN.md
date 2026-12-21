@@ -564,7 +564,8 @@ The default population limit is 300.
     soldiers nearby, the strongest counts. One stack fades 8 s after the last kill. Render: a pulse at each kill (the
     sickles snapping, the head tossing; `ATK.RAGE`) and a red flush on every ant in the aura, deeper as it grows and
     pulsing at the cap.
-  - **Stings.** Leafcutters have no sting. Army ants sting only every third bite (`sting.every`). Each sting is a
+  - **Stings.** Leafcutters have no sting: none on their models either, and no gaster-flagging threat display in alarm
+    (user 2026-12-20; they bite only and walk normally). Army ants sting only every third bite (`sting.every`). Each sting is a
     little stronger than a fire ant's (worker 1.4 v 1.2 venom/s a stack, porter 1.6, media 1.8, soldier 2.0). Fire
     ants sting every bite and stack twice as many (12 v 6), so in the same fight they deal about twice the venom and
     stay the venom specialists. The render shows the quick sting on the stinging bites only.
