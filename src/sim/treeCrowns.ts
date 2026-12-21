@@ -1,5 +1,5 @@
 /**
- * Trees v2 (claude/trees/02-spec-trees-look-and-tiers.md; CHANGE_PLAN §38): the crowns as real trees — round wood
+ * Trees v2 (claude/trees/02-spec-trees-look-and-tiers.md; CHANGE_PLAN §trees-2026-11-21): the crowns as real trees — round wood
  * in branch tiers like the ground's levels, joined by sloping branches that work like its ramps — and the walkable
  * floor painted from them.
  *
@@ -42,7 +42,8 @@ export interface WoodNode {
   r: number;
 }
 
-export type WoodKind = 'trunk' | 'limb' | 'branch' | 'twig' | 'link';
+/** (`leader`: the render's top branches where the trunk splits above its crotch — render/trees/leader.ts) */
+export type WoodKind = 'trunk' | 'limb' | 'branch' | 'twig' | 'link' | 'leader';
 
 export interface WoodPiece {
   nodes: WoodNode[];
@@ -72,10 +73,15 @@ export interface CrownSkel {
   tree: number;
   style: CrownStyle;
   tiers: number;
-  /** the crotch — the trunk's top, where every climb arrives: its tier, height (mm) and walkable radius (mm) */
+  /** the crotch — where every climb arrives: its tier, height (mm) and walkable radius (mm) — a ring round the leader */
   topLv: number;
   topZ: number;
   topR: number;
+  /** the leader (the trunk rising on past the crotch, never walked): its radius where it leaves the crotch, the ring's
+   * inner edge (its flared foot: no floor inside) and the height of its top (mm) */
+  leadR: number;
+  holeR: number;
+  leadZ: number;
   x: number;
   y: number;
   /** pieces[0] is the trunk, from the ground (z = −TREES.height) up to the crotch */
@@ -217,9 +223,13 @@ export function crownSkeleton(def: TreeDef, tree: number, toward: readonly numbe
   const run = step / T.slope;
   const [tx, ty] = def.trunk;
   const tr = trunkR(def);
-  const topR = Math.max(tr * 0.85, T.hexR * 2);
+  // the leader: its foot flares out to the ring's inner edge; the ring round it is walked
+  const leadR = tr * 0.86 * T.leaderShare;
+  const holeR = leadR * (1 + T.leaderFillet);
+  const topR = Math.max(tr * 0.85, holeR + T.ringMin, T.hexR * 2);
+  const leadZ = topZ + (tiers - 1 > topLv ? (tiers - 1 - topLv) * step : T.leaderStub * step);
   const R = def.reach;
-  const sk: CrownSkel = { tree, style: def.style, tiers, topLv, topZ, topR, x: tx, y: ty, pieces: [], leaves: [], flowers: [], sites: [], lowTips: [] };
+  const sk: CrownSkel = { tree, style: def.style, tiers, topLv, topZ, topR, leadR, holeR, leadZ, x: tx, y: ty, pieces: [], leaves: [], flowers: [], sites: [], lowTips: [] };
   // the trunk: its axis from the ground far below up to the crotch (render only — it is climbed, not walked)
   sk.pieces.push({
     kind: 'trunk',
@@ -599,17 +609,16 @@ export function paintCanopy(g: FloorGrid, skels: readonly CrownSkel[], makeLinks
     }
     touched.length = 0;
   };
+  // the leaders: no floor inside one's flared foot (the limbs' walked tops start under it)
+  const carve = (sk: CrownSkel) => {
+    for (const k of ringCells(sk, cs, W, H, -1, sk.holeR)) hh[k] = -1;
+  };
   for (const sk of skels) {
     who = Math.min(254, sk.tree + 1);
-    // the crotch: the trunk's flat top
-    {
-      const [i0, i1] = range(sk.x - sk.topR, sk.x + sk.topR, W);
-      const [j0, j1] = range(sk.y - sk.topR, sk.y + sk.topR, H);
-      for (let j = j0; j <= j1; j++)
-        for (let i = i0; i <= i1; i++) {
-          const d = dhypot((i + 0.5) * cs - sk.x, (j + 0.5) * cs - sk.y);
-          if (d <= sk.topR) write(j * W + i, sk.topZ, TK_TOP, d / sk.topR, sk.topR / T.walkShare);
-        }
+    // the crotch: a flat ring round the leader
+    for (const k of ringCells(sk, cs, W, H, sk.holeR, sk.topR)) {
+      const x = k % W;
+      write(k, sk.topZ, TK_TOP, dhypot((x + 0.5) * cs - sk.x, ((k - x) / W + 0.5) * cs - sk.y) / sk.topR, sk.topR / T.walkShare);
     }
     for (const p of sk.pieces) if (p.walk) paintPiece(p);
     for (const l of sk.leaves) {
@@ -627,6 +636,7 @@ export function paintCanopy(g: FloorGrid, skels: readonly CrownSkel[], makeLinks
           if ((lx * lx) / (l.rx * l.rx) + (ly * ly) / (l.ry * l.ry) <= 1) write(j * W + i, l.z, TK_LEAF, 0, 0);
         }
     }
+    carve(sk);
   }
   // the boughs between crowns, from tips each crown's own trunk top reaches (the crowns cut and flooded on a copy) and
   // laid where no higher floor of the crowns is in their way
@@ -642,11 +652,13 @@ export function paintCanopy(g: FloorGrid, skels: readonly CrownSkel[], makeLinks
       const i = Math.floor(x / cs);
       const j = Math.floor(y / cs);
       // (reached, and the floor there is at that height — not higher wood painted over it)
-      return i >= 0 && j >= 0 && i < W && j < H && preComp[j * W + i] !== 0 && Math.abs(pre[j * W + i] - z) <= 0.5 && preComp[j * W + i] === preComp[Math.floor(skels[tree].y / cs) * W + Math.floor(skels[tree].x / cs)];
+      const r = ringCell(pre, skels[tree], cs, W, H);
+      return i >= 0 && j >= 0 && i < W && j < H && r >= 0 && preComp[j * W + i] !== 0 && Math.abs(pre[j * W + i] - z) <= 0.5 && preComp[j * W + i] === preComp[r];
     },
   );
   who = 255;
   for (const p of links) paintPiece(p);
+  for (const sk of skels) carve(sk);
   const comp = cutAndReach(hh, W, H, cs, skels);
   for (let k = 0; k < n; k++) if (!comp[k]) kind[k] = 0;
   return { h: hh, kind, lat, rad, comp, own, links };
@@ -688,12 +700,15 @@ function cutAndReach(hh: Float32Array, W: number, H: number, cs: number, skels: 
   const stack: number[] = [];
   const floor = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && hh[y * W + x] >= 0;
   skels.forEach((sk, ti) => {
-    const x0 = Math.floor(sk.x / cs);
-    const y0 = Math.floor(sk.y / cs);
-    if (!floor(x0, y0) || comp[y0 * W + x0]) return;
+    // (from the crotch's ring round the leader: all of it, unless an earlier trunk's floor already reaches it)
+    const seeds = ringCells(sk, cs, W, H, sk.holeR, sk.topR).filter((k) => hh[k] >= 0);
+    if (!seeds.length || comp[seeds[0]]) return;
     const id = Math.min(255, ti + 1);
-    comp[y0 * W + x0] = id;
-    stack.push(y0 * W + x0);
+    for (const k of seeds)
+      if (!comp[k]) {
+        comp[k] = id;
+        stack.push(k);
+      }
     while (stack.length) {
       const k = stack.pop()!;
       const x = k % W;
@@ -714,4 +729,25 @@ function cutAndReach(hh: Float32Array, W: number, H: number, cs: number, skels: 
   });
   for (let k = 0; k < n; k++) if (!comp[k]) hh[k] = -1;
   return comp;
+}
+
+/** The fine cells whose centres lie more than `rIn` and at most `rOut` from a crown's trunk (row by row). */
+export function ringCells(sk: { x: number; y: number }, cs: number, W: number, H: number, rIn: number, rOut: number): number[] {
+  const out: number[] = [];
+  const i0 = Math.max(0, Math.floor((sk.x - rOut) / cs));
+  const i1 = Math.min(W - 1, Math.floor((sk.x + rOut) / cs));
+  const j0 = Math.max(0, Math.floor((sk.y - rOut) / cs));
+  const j1 = Math.min(H - 1, Math.floor((sk.y + rOut) / cs));
+  for (let j = j0; j <= j1; j++)
+    for (let i = i0; i <= i1; i++) {
+      const d = dhypot((i + 0.5) * cs - sk.x, (j + 0.5) * cs - sk.y);
+      if (d > rIn && d <= rOut) out.push(j * W + i);
+    }
+  return out;
+}
+
+/** The first floor cell of a crown's crotch ring (−1: none) — where its trunk's top is reached from. */
+export function ringCell(hh: Float32Array, sk: CrownSkel, cs: number, W: number, H: number): number {
+  for (const k of ringCells(sk, cs, W, H, sk.holeR, sk.topR)) if (hh[k] >= 0) return k;
+  return -1;
 }

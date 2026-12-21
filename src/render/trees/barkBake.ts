@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { CrownStyle } from '../../maps/types';
 
 /**
- * Trees v2 (claude/trees/02-spec-trees-look-and-tiers.md §2; CHANGE_PLAN §38.2): each tree species' bark and leaves,
+ * Trees v2 (claude/trees/02-spec-trees-look-and-tiers.md §2; CHANGE_PLAN §trees-2026-11-21.2): each tree species' bark and leaves,
  * generated procedurally and baked once on the GPU like the ground (render/ground/groundBake.ts). Original patterns
  * only — the reference photos (study only) gave the numbers in docs/trees/references.md and nothing else.
  *

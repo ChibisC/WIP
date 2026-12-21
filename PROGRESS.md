@@ -2225,7 +2225,7 @@ Plan and record: `CHANGE_PLAN.md` §33. Design: `DESIGN.md` §3.13. Player notes
   to main (the flood shot within its noise); `same.sh` ALL SAME; `npm test`; UI test 13/13; build smoke (the
   worker answered).
 
-## 2026-11-24 — Trees v2: real trees in tiers, round wood, bark and leaves (CHANGE_PLAN §38; in review)
+## 2026-11-24 — Trees v2: real trees in tiers, round wood, bark and leaves (CHANGE_PLAN §trees-2026-11-21; in review)
 - **The user's spec** (claude/trees/02-spec-trees-look-and-tiers.md): the canopy read as one flat level seen straight
   down; now 2–4 tiers like the ground's terraces, sloping branches as the ramps, the tilted camera, trunks and limbs as
   3D wood, each species' bark and leaves, big leaves as platforms that bend.
@@ -2264,3 +2264,18 @@ Plan and record: `CHANGE_PLAN.md` §33. Design: `DESIGN.md` §3.13. Player notes
   the trunk more thicker"): trunks about 40 % thicker (at most 16 mm more) on the ground and in the crowns; the bulb's
   upper part lobed out under each limb, so the trunk flows into the limbs' undersides; wider, longer collars. Stills
   re-shot, review page round 3.
+
+## 2026-12-20 — Trees v2, round 4: the trunk rises on past its crotch (CHANGE_PLAN §trees-2026-11-21.3d; in review)
+The user: "some models from above still look really off, maybe just make the stump continue to go up but we can see
+above that pt and we dont need to worry abt it cos we wont go higher, just to make it look similar to a real tree.
+trunk is fine"; asked how its top ends and what happens when it hides ants: "up to the top branches" and "see-through
+near center". Branch `trees/v2-leader` off `feature/trees-v2` (fe53cef).
+- The trunk no longer ends in a domed star: it rises on as a leader to the crown's top tier and splits into two or three
+  small top branches with leaves (render/trees/leader.ts; never walked). The crotch is a ring round it — each climb comes
+  out on its own side — no floor inside the leader (sim; this branch's save 6 / `ud-mp-17` stand: not yet shipped).
+- The leader and its top's leaves turn see-through in a dither where they stand in front of the camera's target, within
+  a few ants' room of it; not while the view is on the leader itself.
+- Section renamed `§38` → `§trees-2026-11-21` (main's §38 is performance v6).
+- Checks: `tools/trees-check.ts` and `tests/trees.ts` (climbs arrive on the ring, nothing inside the leader),
+  determinism clean. Stills: `docs/trees/shots/v2/lab/round4_*.jpg`, `docs/trees/shots/v2/round4/`.
+

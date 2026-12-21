@@ -3,7 +3,7 @@ import { createSurfaceEnvironment } from '../render/environment';
 import { globalUniforms } from '../render/shaderPatch';
 import { installShadowOnly } from '../render/shadowOnly';
 import { bakeTreeMaps, BARK_LAYER } from '../render/trees/barkBake';
-import { buildWood, woodMaterial } from '../render/trees/woodMesh';
+import { buildWood, canopyCut, woodMaterial } from '../render/trees/woodMesh';
 import { addLeafPrepass, buildFoliage, leafMaterials } from '../render/trees/foliage';
 import { crownSkeleton, linkHeadings, paintCanopy } from '../sim/treeCrowns';
 import type { CanopyData } from '../sim/trees';
@@ -45,6 +45,7 @@ export function runTreeLab(canvas: HTMLCanvasElement, q: URLSearchParams): void 
   scene.add(sun, new THREE.HemisphereLight(0xcfe0f0, 0x3a4a2a, 0.55));
   const cam = new THREE.PerspectiveCamera(num('fov', 40), window.innerWidth / window.innerHeight, 0.5, 5000);
   let target = new THREE.Vector3();
+  let labSk: { holeR: number } | null = null;
   if (mode === 'bark') {
     // a limb of each species: flat-topped (as walked), 18 mm radius, 110 mm long, side by side
     const pieces = species.map((sp, i) => {
@@ -104,6 +105,7 @@ export function runTreeLab(canvas: HTMLCanvasElement, q: URLSearchParams): void 
     const def: TreeDef = { trunk: [600, 600], r: num('r', sp === 'tropical' ? 60 : 32), style: sp, reach, seed: num('seed', 11) };
     const defs = [def];
     const sk = crownSkeleton(def, 0, linkHeadings(defs)[0]);
+    labSk = sk;
     const cell = TREES.hexR / 3.5;
     const W = Math.ceil(1200 / cell);
     const floor = paintCanopy({ w: W, h: W, cell }, [sk], () => []);
@@ -113,7 +115,7 @@ export function runTreeLab(canvas: HTMLCanvasElement, q: URLSearchParams): void 
       const j = Math.floor(y / cell);
       return i < 0 || j < 0 || i >= W || j >= W ? -1 : floor.h[j * W + i];
     });
-    scene.add(buildWood(data, woodMaterial(maps), f.fineTwigs), f.group);
+    scene.add(buildWood(data, woodMaterial(maps), f.fineTwigs, woodMaterial(maps, true)), f.group);
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x55603f, roughness: 1 }));
     ground.position.set(600, -TREES.height, 600);
     ground.receiveShadow = true;
@@ -129,6 +131,9 @@ export function runTreeLab(canvas: HTMLCanvasElement, q: URLSearchParams): void 
   const yaw = num('yaw', 0.6);
   cam.position.set(target.x + Math.sin(yaw) * Math.cos(pitch) * dist, target.y + Math.sin(pitch) * dist, target.z + Math.cos(yaw) * Math.cos(pitch) * dist);
   cam.lookAt(target);
+  // (the leader's see-through round the view's centre, as in the game: &cut=0 shows it whole)
+  canopyCut.uCutFocus.value.copy(target);
+  canopyCut.uCutOn.value = num('cut', 1) && Math.hypot(num('tx', 0), num('tz', 0)) > (labSk?.holeR ?? 0) ? 1 : 0;
   let t = 0;
   const frame = () => {
     t += 1 / 60;

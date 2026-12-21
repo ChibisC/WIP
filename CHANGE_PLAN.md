@@ -1928,12 +1928,12 @@ happens; the build machine, SwiftShader), then fixed without changing the pictur
    four hitches and twice the work. Now drawn whole every 30 s, and a climb reuses a picture younger than 30 s (the
    age it may reach while one stays); the screenshot harness and loading still draw it.
 
-## 38. Trees v2 — real trees: branch tiers like the ground's levels, real trunks and limbs, bark and leaves (user spec 2026-11-21, claude/trees/02-spec-trees-look-and-tiers.md) — branch `feature/trees-v2`
+## §trees-2026-11-21. Trees v2 — real trees: branch tiers like the ground's levels, real trunks and limbs, bark and leaves (user spec 2026-11-21, claude/trees/02-spec-trees-look-and-tiers.md) — branch `feature/trees-v2`
 Off `main` `a39bc06`. User decisions: 2–4 tiers joined by sloping branches that work like the ground's ramps; the
 tilted RTS camera; trunks, limbs, branches and twigs as round 3D wood with each species' bark; leaf clusters with each
 species' leaf shapes; big leaves are walkable platforms (they bend a little under weight), small leaves decoration.
 
-### 38.1 Shape (sim, `sim/trees.ts`; every number in `balance.ts TREES`)
+### §trees-2026-11-21.1 Shape (sim, `sim/trees.ts`; every number in `balance.ts TREES`)
 - **A crown is a skeleton of round wood** (`crownSkeleton(def)`, deterministic, per species `TREES.crowns`): the trunk
   rising to a crotch at the trunk top's tier (`floor(tiers / 2)`: 2 tiers → 1, 3 → 1, 4 → 2); **limbs** leave the
   crotch round the compass — *rising* limbs (short) climb to the tier above, *level* limbs stay, *spreading* limbs
@@ -1962,7 +1962,7 @@ species' leaf shapes; big leaves are walkable platforms (they bend a little unde
   `LAYERS.rampMaxSlope` and no step over `stepMax` between neighbouring floor cells, every site and food reachable, one
   network; and the walkable area each tier keeps after the cliff seams.
 
-### 38.2 Looks (render, `render/trees/`)
+### §trees-2026-11-21.2 Looks (render, `render/trees/`)
 - `woodMesh.ts`: the skeleton as tubes — tapering, bending, swollen at forks, flat-topped where walkable (the top at
   the walk height, so feet never sink), round elsewhere; the trunk from the ground far below up to the crotch; bark UVs
   in mm; chunked by tree with frustum culling and two LODs.
@@ -1983,7 +1983,7 @@ species' leaf shapes; big leaves are walkable platforms (they bend a little unde
   heights. `trunkMount`: in the trees view a climbing ant is drawn on the trunk at its real height. Minimap: tiers
   shaded.
 
-### 38.3 Performance
+### §trees-2026-11-21.3 Performance
 Bench trees scene before/after (`?bench=1`, build machine): draws, triangles, GPU time per draw; nothing built with the
 layer off, nothing drawn off screen.
 Done (2026-11-24, `docs/performance.md` "Trees v2"): a fixed-camera probe over a tree showed the first cut 2.5 times
@@ -1991,7 +1991,7 @@ the flat canopy's frame close up on the build machine; then shadows from coarse 
 (`render/shadowOnly.ts`), the wood ringed at its nodes and flares, a depth pre-pass for the leaves, the blades trimmed
 to their outlines (leaf chunks tried and dropped). The rest is the leaves' pixels; the Mac's `?bench=1` decides.
 
-### 38.3b Round 2 (the user's rating, 2026-11-24: "changes")
+### §trees-2026-11-21.3b Round 2 (the user's rating, 2026-11-24: "changes")
 "Make the tree stump and the branches blend better with each other, also branches can be thicker or thinner
 (preferably thicker) in game too": limbs about a quarter thicker (`TREES.crowns.*.limbR`, `limbMin/limbMax` 16/38,
 `twigR` 11) and each limb, branch and twig its own thickness (`limbVary`, `branchShare`, `twigVary`); the boughs between
@@ -2000,7 +2000,7 @@ clear pair if the spanning tree's has none (thicker wood above left the oak's ti
 render's crotch bulb (`crotchShape`) and the limbs' collars; the climb follows the bulb. Stills re-shot, the review page
 round 2 (before/after pairs, items R1 trunk into limbs, R2 thickness, decision D2).
 
-### 38.3c Round 3 (the user in chat, 2026-11-27)
+### §trees-2026-11-21.3c Round 3 (the user in chat, 2026-11-27)
 "Can you blend it a little bit better between branches and the trunk? also make the trunk more thicker": trunks
 thicker by `TREES.trunkThick` 0.4 (at most `trunkThickMax` 16 mm) everywhere (`treeCrowns.ts trunkR`: the crown's
 trunk, the crotch's floor, the ground's block and climb points; an old save's ground things inside a thickened trunk
@@ -2008,7 +2008,31 @@ step out); the bulb lobed toward each limb (`crotchLobes`: reaching 0.9 of the l
 to the rim's height), the trunk drawn with twice a limb's sides; the limbs' collars wider and longer. Review page round
 3 (R3 trunk thickness, R4 flow, D3).
 
-### 38.4 Verify
+### §trees-2026-11-21.3d Round 4 (the user, 2026-12-20: "some models from above still look really off, maybe just make the stump continue to go up … we won't go higher, just to make it look similar to a real tree. trunk is fine")
+The trunk no longer ends in a domed star where the limbs leave it: it rises on past the crotch as a **leader** (the
+user's picks: up to the crown's top tier, then a few small top branches with leaves; see-through where it hides the
+view's centre).
+- Sim (`treeCrowns.ts`): `CrownSkel.leadR/holeR/leadZ` (`TREES.leaderShare` 0.5 of the trunk's radius under the
+  crotch, `leaderFillet` 0.6, `ringMin` 15 mm, `leaderStub` 0.75 tiers when the crotch is the top tier). No floor
+  inside the leader's flared foot (`ringCells`, carved after each crown and after the boughs); the crotch is a ring
+  `holeR`–`topR` (`topR` at least `holeR + ringMin`); the drops' cut and the reach flood from the ring
+  (`ringCell`). Each climb comes out on the ring on its own side (`trees.ts crotchHex`); `TrunkDef.top` is the ring's
+  hex east of the leader. No save or protocol bump beyond this branch's (save 6, `ud-mp-17`: not yet shipped).
+- Render (`render/trees/leader.ts` new): the column (leaning a little, an S across it, tapering to 0.72), carried on as
+  its first top branch (rings square to the bend, the frame carried along it), two more top branches (one on acacia
+  and sapling) leaving its sides, swollen; `woodMesh.ts trunk` draws the dome as a ring, the leader's foot as a cove
+  (a quarter ellipse, level to upright), the column and the first top branch from one profile (the bark's girth easing
+  to each ring's own); an inner disc at the crotch's height. The leader's column and top branches go into their own
+  meshes per chunk with `woodMaterial(maps, true)` — the bark plus `cutPatch`: fragments in front of the camera's
+  target, above its height, within 14–24 mm of the line to it (at its distance) or within a fifth of the way, drop out in
+  a 4×4 dither (`canopyCut`, set by `view.ts`; off while the target is on a leader, `CanopyTerrain.leaderAt`). The top
+  branches' leaves (`foliage.ts`: tip sprays only, at most two, ×0.85) may lie over the floor, in their own mesh with
+  `leafMaterials(maps, true)` (the cut on the leaves and their depth pre-pass). `CanopyTerrain.heightAt` over a leader:
+  the crotch's height.
+- Checks: `tools/trees-check.ts` (each climb arrives on the ring, no floor inside the leader), `tests/trees.ts`;
+  stills `tests/browser/trees_lab.py` (lab, per species) and `tests/browser/trees_game.py` (each tree in a match).
+
+### §trees-2026-11-21.4 Verify
 Validator + `tests/trees.ts`; `npm test`, determinism check, build; golden set identical outside the trees; LAN
 two-tab in sync with the layer on; render-only sheets in `docs/trees/shots/`; a review page for the user's rating
 (bark, leaves, crowns, tiers); merge after approval.

@@ -190,7 +190,14 @@ function world(more: Record<string, unknown> = {}, seed = 5): World {
   check('… and sloping floor between them', slopes > 500, `${slopes} slope cells`);
   check('drops between tiers block (no walkable step over stepMax)', jumps === 0, `${jumps} steps`);
   check('every trunk knows its crotch’s tier and its crown’s tiers', d.trunks.every((t) => t.tiers >= 2 && t.tiers <= 4 && t.z === Math.floor(t.tiers / 2) * TB.tierStep), d.trunks.map((t) => `${t.tiers}/${t.z}`).join(' '));
-  check('… and the crotch is floor at that height', d.trunks.every((t) => Math.abs(treesFloorZ(w, t.x, t.y) - t.z) < 1e-6));
+  // (the leader rises in the crotch's middle: the climbs come out on the ring round it, each on its own side)
+  check('… and each climb comes out on the crotch’s ring, floor at that height', d.trunks.every((t) => t.climbs.length > 0 && t.climbs.every((e) => {
+    const p = g.hexCenter(e.q);
+    return Math.abs(treesFloorZ(w, p.x, p.y) - t.z) < 1e-6 && Math.hypot(p.x - t.x, p.y - t.y) > 0;
+  })));
+  check('… on different sides of the leader', d.trunks.every((t) => t.climbs.length < 2 || new Set(t.climbs.map((e) => e.q)).size > 1));
+  const inLeader = (t: { x: number; y: number }) => w.treesData!.h[Math.floor(t.y / g.cell) * g.w + Math.floor(t.x / g.cell)];
+  check('… and nothing is floor inside the leader', d.trunks.every((t) => inLeader(t) < 0), d.trunks.map((t) => inLeader(t).toFixed(1)).join(' '));
   const t0 = d.trunks[0];
   check('a climb takes the time of its height, up to the crotch', Math.abs(climbSeconds(w, t0) - (TB.climbSec * (d.height + t0.z)) / TB.height) < 1e-9 && climbSeconds(w, t0) > TB.climbSec, `${climbSeconds(w, t0).toFixed(2)} s`);
   // a slope cell: walking up it is slower (as on the ground's ramps), down it is not

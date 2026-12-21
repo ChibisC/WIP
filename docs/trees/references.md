@@ -1,6 +1,6 @@
 # Trees v2 — references for the bark, leaves and crowns (study only)
 
-Spec: `claude/trees/02-spec-trees-look-and-tiers.md` (user, 2026-11-21). Plan: `CHANGE_PLAN.md` §38. The descriptions
+Spec: `claude/trees/02-spec-trees-look-and-tiers.md` (user, 2026-11-21). Plan: `CHANGE_PLAN.md` §trees-2026-11-21. The descriptions
 below come from botanical fact sheets and field guides (sources at the end); photos were looked at for study only and
 are not in the game, the repo or any published page. The procedural patterns (`src/render/trees/barkBake.ts`) are
 original; only these numbers and descriptions went into them.

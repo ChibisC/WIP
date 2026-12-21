@@ -16,8 +16,8 @@ import { Rng } from '../core/rng';
 import { NestGrid, SOIL_AIR, SOIL_LOAM, SOIL_ROCK } from '../world/nestGrid';
 import type { Pt, TreeDef } from '../maps/types';
 import { LAYERS, TREES as T } from './balance';
-import { dcos, dhypot, dsin } from './dmath';
-import { CanopyFloor, crownSkeleton, CrownSkel, linkHeadings, linkPieces, paintCanopy, TK_FLOWER, trunkR, TK_LEAF, TK_WOOD, WoodPiece } from './treeCrowns';
+import { datan2, dcos, dhypot, dsin } from './dmath';
+import { CanopyFloor, crownSkeleton, CrownSkel, linkHeadings, linkPieces, paintCanopy, TK_FLOWER, trunkR, TK_LEAF, TK_TOP, TK_WOOD, WoodPiece } from './treeCrowns';
 import { makeEntrance } from './entrances';
 import { makeFood } from './factory';
 import { Colony, Entrance, SURFACE, TREES, TreeSiteDef, TreeSiteKind, TreesDef, TrunkDef } from './types';
@@ -119,7 +119,8 @@ export function buildCanopy(w: World): { g: NestGrid; kinds: Uint8Array; comps: 
   const siteCands: Array<{ kind: TreeSiteKind; x: number; y: number; tree: number }> = [];
   defs.forEach((def, ti) => {
     const sk = data.skels[ti];
-    const top = g.hexAt(def.trunk[0], def.trunk[1]);
+    // (the leader stands in the middle: the trunk's top is a hex of the ring round it)
+    const top = crotchHex(g, kinds, sk, 0);
     trunks.push({ x: def.trunk[0], y: def.trunk[1], r: trunkR(def), top, climbs: [], tree: ti, comp: top >= 0 ? comps[top] : 0, z: sk.topZ, tiers: sk.tiers });
     for (const s of sk.sites) siteCands.push({ kind: s.kind, x: s.at[0], y: s.at[1], tree: ti });
   });
@@ -193,7 +194,9 @@ function treesDefOf(w: World, built: NonNullable<ReturnType<typeof buildCanopy>>
       // on walkable ground beside the trunk (a buttress or a rock in the way: the nearest open ground)
       const s = groundNear(w, pt[0], pt[1], tr);
       if (!s) continue;
-      const e = makeEntrance(tr.top, s.x, s.y, w.time);
+      // (it comes out on the crotch's ring on its own side of the leader)
+      const q = crotchHex(g, kinds, built.data.skels[ti], datan2(s.y - tr.y, s.x - tr.x));
+      const e = makeEntrance(q >= 0 ? q : tr.top, s.x, s.y, w.time);
       tr.climbs.push(e);
     }
   });
@@ -326,6 +329,33 @@ function siteTree(s: TreeSiteDef, trunks: TrunkDef[]): number {
     }
   }
   return best;
+}
+
+/**
+ * The hex of a crown's crotch ring (round its leader) toward a heading from the trunk: the ring's hex nearest the ring's
+ * middle that way, else the nearest walkable hex there (−1 none).
+ */
+function crotchHex(g: NestGrid, kinds: Uint8Array, sk: CrownSkel, ang: number): number {
+  const rm = (sk.holeR + sk.topR) / 2;
+  const q0 = g.hexAt(sk.x + dcos(ang) * rm, sk.y + dsin(ang) * rm);
+  if (q0 < 0) return -1;
+  let walk = kinds[q0] ? q0 : -1;
+  if (kinds[q0] === TK_TOP) return q0;
+  const seen = new Set<number>([q0]);
+  let ring = [q0];
+  for (let k = 0; k < 4; k++) {
+    const next: number[] = [];
+    for (const q of ring)
+      for (const n of g.neighbors(q)) {
+        if (n < 0 || seen.has(n)) continue;
+        seen.add(n);
+        if (kinds[n] === TK_TOP) return n;
+        if (walk < 0 && kinds[n]) walk = n;
+        next.push(n);
+      }
+    ring = next;
+  }
+  return walk;
 }
 
 function nearestWalkHex(g: NestGrid, kinds: Uint8Array, x: number, y: number): number {

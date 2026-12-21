@@ -17,7 +17,7 @@ import { Water } from './water';
 import { NestTerrain } from './nest/nestTerrain';
 import { CanopyTerrain } from './trees/canopyTerrain';
 import { bakeTreeMaps } from './trees/barkBake';
-import { canopyHaze } from './trees/woodMesh';
+import { canopyCut, canopyHaze } from './trees/woodMesh';
 import type { CanopyData } from '../sim/trees';
 import { TREES } from '../sim/types';
 import { PostPipeline } from './post';
@@ -1033,6 +1033,11 @@ export class GameView {
         this.refreshBackdrop();
         // (trees v2: the haze deepens below the tier in view)
         canopyHaze.uHazeY.value = this.nestRig.target.y + 6;
+        // (the leaders see-through where they hide the view's centre)
+        // (not while the view is on a leader itself: nothing behind it to show)
+        canopyCut.uCutFocus.value.copy(this.nestRig.target);
+        const onLeader = (nt as { leaderAt?: (x: number, y: number) => unknown } | null)?.leaderAt?.(f.x, f.z);
+        canopyCut.uCutOn.value = onLeader ? 0 : 1;
       }
     }
     for (const f of this.beforeRender) f(dt);

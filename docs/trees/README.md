@@ -20,7 +20,7 @@ Tools: `npx vite-node tools/trees-check.ts -- <seed>` (every map's canopy, the j
 - `climb_rim.jpg` — the trees view: two ants over the trunk top's rim, stepping onto the wood.
 - `clips/climb.gif` — a group sent to a branch: from the ground at the climb point, tipping up onto the bark and climbing.
 
-## Trees v2 (2026-11-24) — real trees in tiers (claude/trees/02-spec-trees-look-and-tiers.md; CHANGE_PLAN §38)
+## Trees v2 (2026-11-24) — real trees in tiers (claude/trees/02-spec-trees-look-and-tiers.md; CHANGE_PLAN §trees-2026-11-21)
 Stills in `shots/v2/` (render only; `scratchpad` probe `look.py` per map with ants placed on every tier, the tree lab
 `?scene=treelab` for the sheets):
 - `<species>_crown.jpg` — a crown from the tilted camera: the trunk rising out of the haze to its crotch, limbs to the
@@ -31,4 +31,7 @@ Stills in `shots/v2/` (render only; `scratchpad` probe `look.py` per map with an
 - `lab/leaves.jpg` — each species' four blades, upper side and underside.
 - `lab/crotch_*.jpg` — round 2 (the user's notes, 2026-11-24): the trunk swelling into thicker limbs, each with its
   collar — oak from the side near and far and from above, beech, rainforest, acacia from above.
+- `lab/round4_*.jpg`, `round4/*.jpg` — round 4 (the user, 2026-12-20): the trunk rising on past its crotch to a leafy top
+  (the leader, `render/trees/leader.ts`), each species from above and from the side, round 3 beside it
+  (`tests/browser/trees_lab.py`), and every tree in a match at the opening zoom and far (`tests/browser/trees_game.py`).
 References (descriptions and numbers, no photos): `references.md`.

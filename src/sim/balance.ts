@@ -1634,7 +1634,7 @@ export const TREES = {
   procCrown: 260,
   /** ants walk a little slower on bark than on flat ground */
   speed: 0.9,
-  // ---- trees v2 (claude/trees/02-spec-trees-look-and-tiers.md; CHANGE_PLAN §38): tiers, sloping branches, round wood
+  // ---- trees v2 (claude/trees/02-spec-trees-look-and-tiers.md; CHANGE_PLAN §trees-2026-11-21): tiers, sloping branches, round wood
   /** height between branch tiers (mm): tier l is the top of the wood l × tierStep over the canopy plane */
   tierStep: 40,
   /** the rise of a sloping branch between two tiers (tan; the ground's ramps allow LAYERS.rampMaxSlope, 0.47) */
@@ -1658,6 +1658,17 @@ export const TREES = {
    * at most `trunkThickMax` mm — on the ground (where it blocks and is climbed) and in the crowns */
   trunkThick: 0.4,
   trunkThickMax: 16,
+  /**
+   * The leader (user 2026-12-20: "make the stump continue to go up … we won't go higher, just to make it look similar to
+   * a real tree"): the trunk rises on past its crotch, the limbs leaving its sides, up to the crown's top tier (on a crown
+   * whose crotch is its top tier, `leaderStub` tiers), where it splits into a few small top branches — never walked.
+   * Its radius where it leaves the crotch × the trunk's there; the flare at its foot reaches out by `leaderFillet` × that
+   * radius, and the crotch's walkable ring starts there and is at least `ringMin` mm wide (ants walk round the leader).
+   */
+  leaderShare: 0.5,
+  leaderFillet: 0.6,
+  ringMin: 15,
+  leaderStub: 0.75,
   /** a crown reaching this far (mm) or more gets one tier more than its style's */
   bigReach: 340,
   /**

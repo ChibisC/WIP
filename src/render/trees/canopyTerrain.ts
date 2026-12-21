@@ -13,7 +13,7 @@ import { buildFoliage, FoliageBuild, HAS_BIG, leafMaterials } from './foliage';
 import type { TreeMaps } from './barkBake';
 
 /**
- * The trees seen from above, tilted (claude/trees/02-spec-trees-look-and-tiers.md; CHANGE_PLAN §38.2): the crowns as
+ * The trees seen from above, tilted (claude/trees/02-spec-trees-look-and-tiers.md; CHANGE_PLAN §trees-2026-11-21.2): the crowns as
  * round 3D wood with each species' bark (woodMesh.ts), leaves in clusters with the big ones as platforms
  * (foliage.ts), the trunks rising out of the haze from the ground far below (the view's backdrop).
  *
@@ -47,6 +47,8 @@ export class CanopyTerrain implements AreaTerrain {
   readonly sites: THREE.Group = new THREE.Group();
   readonly wood: THREE.Group;
   readonly woodMat: THREE.MeshStandardMaterial;
+  /** the leaders' bark: see-through where one hides the view's centre (woodMesh.ts `cutPatch`) */
+  readonly leaderMat: THREE.MeshStandardMaterial;
 
   constructor(
     public grid: NestGrid,
@@ -97,9 +99,10 @@ export class CanopyTerrain implements AreaTerrain {
     }
     this.sag = new Float32Array(li);
     this.woodMat = woodMaterial(maps);
+    this.leaderMat = woodMaterial(maps, true);
     const mats = leafMaterials(maps);
     this.foliage = buildFoliage(data, maps, (x, y) => this.rawFloor(x, y), mats);
-    this.wood = buildWood(data, this.woodMat, this.foliage.fineTwigs);
+    this.wood = buildWood(data, this.woodMat, this.foliage.fineTwigs, this.leaderMat);
     this.coverTex = this.bakeCover(this.foliage.cover);
     this.group.add(this.wood, this.foliage.group, this.sites);
     let tris = 0;
@@ -226,9 +229,20 @@ export class CanopyTerrain implements AreaTerrain {
     return 0;
   }
 
-  /** the drawn surface the camera, the markers and the cursor go by: the walked one */
+  /** the drawn surface the camera, the markers and the cursor go by: the walked one (over a leader, its crotch's) */
   heightAt(px: number, py: number): number {
-    return this.floorAt(px, py);
+    const sk = this.leaderAt(px, py);
+    return sk ? sk.topZ : this.floorAt(px, py);
+  }
+
+  /** The crown whose leader (render/trees/leader.ts) stands at a point: within its crotch ring's inner edge. */
+  leaderAt(px: number, py: number): CanopyData['skels'][number] | null {
+    for (const sk of this.data.skels) {
+      const dx = px - sk.x;
+      const dy = py - sk.y;
+      if (dx * dx + dy * dy < sk.holeR * sk.holeR) return sk;
+    }
+    return null;
   }
 
   normalAt(px: number, py: number, out: THREE.Vector3): THREE.Vector3 {

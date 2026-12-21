@@ -3,12 +3,13 @@ import type { CanopyData } from '../../sim/trees';
 import type { WoodPiece } from '../../sim/treeCrowns';
 import type { CrownStyle } from '../../maps/types';
 import { addPatch, dapplePatch, globalUniforms, WORLD_POS_PATCH } from '../shaderPatch';
+import { leaderShape } from './leader';
 import { LEAF_LAYER, LEAF_VARIANTS, TreeMaps } from './barkBake';
-import { coverPatch, hazePatch } from './woodMesh';
+import { coverPatch, cutPatch, hazePatch } from './woodMesh';
 import { shadowOnly } from '../shadowOnly';
 
 /**
- * Trees v2 (CHANGE_PLAN §38.2): the leaves, render only.
+ * Trees v2 (CHANGE_PLAN §trees-2026-11-21.2): the leaves, render only.
  *
  * - **Small leaves** grow in clusters on fine twigs (render-only wood, `fineTwigs`) sprouting from the sides and tips of
  *   the walked wood — oak in tufts at the twig ends, beech in flat sprays, willow on long hanging strands, the rainforest
@@ -150,7 +151,7 @@ vec3 leafBend(vec3 p, out vec3 n) {
 }`;
 
 /** The leaves' material and its shadow twin. */
-export function leafMaterials(maps: TreeMaps): { color: THREE.MeshStandardMaterial; depth: THREE.MeshDepthMaterial; pre: THREE.MeshBasicMaterial } {
+export function leafMaterials(maps: TreeMaps, cut = false): { color: THREE.MeshStandardMaterial; depth: THREE.MeshDepthMaterial; pre: THREE.MeshBasicMaterial } {
   // (drawn after the leaves' depth pre-pass, `pre`: only the front blade of a pixel passes the depth test, and it is
   // shaded once — layers of alpha-tested leaves no longer shade every layer; `invariant` keeps the two passes' depths
   // equal)
@@ -233,6 +234,8 @@ vec4 leafN = vec4(0.5, 0.5, 0.8, 0.0); vec3 leafAlb = vec3(0.0); float leafRough
   });
   addPatch(color, coverPatch());
   addPatch(color, hazePatch());
+  // (the leaves of the leaders' tops, leader.ts: see-through where they hide the view's centre, like the leaders)
+  if (cut) addPatch(color, cutPatch());
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
   addPatch(depth, {
     key: 'leafDepth',
@@ -257,6 +260,10 @@ uniform sampler2DArray tLeafA;
 varying vec2 vLeafUv; varying vec4 vLeaf;`,
     fragment: [['void main() {', 'void main() {\n  if (texture(tLeafA, vec3(vLeafUv, vLeaf.x)).a < 0.5) discard;']],
   });
+  if (cut) {
+    addPatch(pre, WORLD_POS_PATCH);
+    addPatch(pre, cutPatch());
+  }
   return { color, depth, pre };
 }
 
@@ -305,7 +312,7 @@ function instances(leaves: Leaf[], geo: THREE.BufferGeometry, mat: THREE.Materia
  * Grow every crown's small leaves, fine twigs, thorns and lianas, and lay its big leaves. `floorZ(x, y)` is the floor's
  * height there (−1 none): a small leaf that would lie over the floor is left out.
  */
-export function buildFoliage(data: CanopyData, maps: TreeMaps, floorZ: (x: number, y: number) => number, mats = leafMaterials(maps)): FoliageBuild {
+export function buildFoliage(data: CanopyData, maps: TreeMaps, floorZ: (x: number, y: number) => number, mats = leafMaterials(maps), cutMats = leafMaterials(maps, true)): FoliageBuild {
   const group = new THREE.Group();
   group.name = 'canopyLeaves';
   const shadows = new THREE.Group();
@@ -328,12 +335,14 @@ export function buildFoliage(data: CanopyData, maps: TreeMaps, floorZ: (x: numbe
     const st = SPRAY[sk.style] ?? SPRAY.oak;
     const R = rand(ti * 7919 + 17);
     const leaves: Leaf[] = [];
+    // (the leader's top: its leaves may lie over the floor — see-through where they hide the view's centre)
+    const topLeaves: Leaf[] = [];
     const layer0 = (LEAF_LAYER[sk.style] ?? 0) * LEAF_VARIANTS;
     const covers = (p: THREE.Vector3) => {
       const f = floorZ(p.x, p.z);
       return f >= 0 && p.y > f - 3;
     };
-    const addLeaf = (p: THREE.Vector3, dir: THREE.Vector3, scale: number) => {
+    const addLeaf = (p: THREE.Vector3, dir: THREE.Vector3, scale: number, top = false) => {
       const len = st.leaf[0] * scale * (0.85 + 0.3 * R());
       const wid = st.leaf[1] * scale * (0.85 + 0.3 * R());
       const side = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0));
@@ -343,24 +352,27 @@ export function buildFoliage(data: CanopyData, maps: TreeMaps, floorZ: (x: numbe
       side.applyAxisAngle(dir, (R() - 0.5) * 0.9);
       const mid = p.clone().addScaledVector(dir, len * 0.5);
       const tip = p.clone().addScaledVector(dir, len * 0.95);
-      if (covers(mid) || covers(tip) || covers(p)) return;
+      if (!top && (covers(mid) || covers(tip) || covers(p))) return;
       cover.push(mid.x, mid.y, mid.z, len * 0.5);
-      leaves.push({ p, dir, side, len, wid, layer: layer0 + Math.floor(R() * LEAF_VARIANTS), tint: R() * 2 - 1, phase: R(), droop: st.droop, fold: st.fold, sway: 0.03 + 0.03 * R() });
+      (top ? topLeaves : leaves).push({ p, dir, side, len, wid, layer: layer0 + Math.floor(R() * LEAF_VARIANTS), tint: R() * 2 - 1, phase: R(), droop: st.droop, fold: st.fold, sway: 0.03 + 0.03 * R() });
     };
-    // where sprays grow: the tips of the walked wood and its outer sides
-    for (const p of sk.pieces) {
-      if (!p.walk) continue;
+    // where sprays grow: the tips of the walked wood and its outer sides, and the leader's top branches (leader.ts)
+    for (const p of [...sk.pieces, ...leaderShape(sk).tops]) {
+      if (!p.walk && p.kind !== 'leader') continue;
       const ns = p.nodes;
+      const top = p.kind === 'leader';
       const spots: number[] = [];
-      if (p.kind === 'twig' || p.kind === 'branch') spots.push(ns.length - 1);
-      if (p.kind !== 'limb' || ns.length > 6) for (let k = Math.max(1, Math.floor(ns.length * 0.45)); k < ns.length - 1; k += 3) spots.push(k);
+      if (p.kind === 'twig' || p.kind === 'branch' || top) spots.push(ns.length - 1);
+      // (the leader's top branches: leaves at their tips only, round the crotch rather than over it)
+      if (!top && (p.kind !== 'limb' || ns.length > 6)) for (let k = Math.max(1, Math.floor(ns.length * 0.45)); k < ns.length - 1; k += 3) spots.push(k);
       if (p.kind === 'limb') spots.push(ns.length - 1);
       for (const k of spots) {
         const nd = ns[k];
         const pr = ns[Math.max(0, k - 1)];
         const h = Math.atan2(nd.y - pr.y, nd.x - pr.x);
         const end = k === ns.length - 1;
-        for (let sp = 0; sp < st.sprays; sp++) {
+        // (the leader's top: at most two sprays a tip, its leaves a little smaller)
+        for (let sp = 0; sp < (top ? Math.min(2, st.sprays) : st.sprays); sp++) {
           // from the wood's side (or out of its tip), outward, at the species' pitch
           const sideSign = sp % 2 === 0 ? 1 : -1;
           const yaw = end ? h + (R() - 0.5) * 1.6 : h + sideSign * (0.7 + 0.8 * R());
@@ -382,7 +394,7 @@ export function buildFoliage(data: CanopyData, maps: TreeMaps, floorZ: (x: numbe
             d.y -= sk.style === 'willow' ? 0.05 : 0.08;
             d.normalize();
           }
-          fineTwigs.push({ piece: { kind: 'twig', parent: -1, tree: ti, walk: false, nodes }, tree: ti });
+          fineTwigs.push({ piece: { kind: top ? 'leader' : 'twig', parent: -1, tree: ti, walk: false, nodes }, tree: ti });
           // leaves along it, alternating, and a cluster at its tip
           const pts = nodes.map((n) => new THREE.Vector3(n.x, n.z, n.y));
           let along = 0;
@@ -398,7 +410,7 @@ export function buildFoliage(data: CanopyData, maps: TreeMaps, floorZ: (x: numbe
             const ld = td.clone().multiplyScalar(0.45).add(sd).normalize();
             ld.y += sk.style === 'willow' ? -0.6 : (R() - 0.6) * 0.3;
             ld.normalize();
-            addLeaf(pp, ld, 0.9);
+            addLeaf(pp, ld, top ? 0.8 : 0.9, top);
             along++;
           }
           const tip = pts[segs];
@@ -410,7 +422,7 @@ export function buildFoliage(data: CanopyData, maps: TreeMaps, floorZ: (x: numbe
             const ud = new THREE.Vector3().crossVectors(sd, tdir).normalize();
             if (st.tip > 2) ld.addScaledVector(sd, Math.cos(a) * 0.8).addScaledVector(ud, Math.sin(a) * 0.35 - 0.1);
             ld.normalize();
-            addLeaf(tip.clone(), ld, sk.style === 'tropical' ? 1 : 1);
+            addLeaf(tip.clone(), ld, top ? 0.85 : 1, top);
           }
           void along;
         }
@@ -473,6 +485,15 @@ export function buildFoliage(data: CanopyData, maps: TreeMaps, floorZ: (x: numbe
         const p = new THREE.Vector3(l.x, l.z + 0.05, l.y).addScaledVector(dir, -len * 0.5);
         bigLeaves.push({ p, dir, side, len, wid, layer: layer0 + Math.floor(R() * LEAF_VARIANTS), tint: R() * 1.2 - 0.6, phase: R(), droop: 0, fold: 0, sway: 0 });
       }
+    if (topLeaves.length) {
+      const [nearT] = bladesOf(LEAF_LAYER[sk.style] ?? 0);
+      const mt = instances(topLeaves, nearT, cutMats.color, mats.depth);
+      mt.receiveShadow = true;
+      mt.userData.noShadow = false;
+      mt.name = 'treeTopLeaves';
+      addLeafPrepass(mt, cutMats.pre);
+      group.add(mt);
+    }
     if (!leaves.length) return;
     // (a random order, so the coarse twin far away can draw a share of them)
     for (let i = leaves.length - 1; i > 0; i--) {

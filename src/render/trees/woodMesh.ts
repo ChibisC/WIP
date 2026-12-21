@@ -5,9 +5,10 @@ import { TREES as T } from '../../sim/balance';
 import { addPatch, dapplePatch, globalUniforms, WORLD_POS_PATCH } from '../shaderPatch';
 import { BARK_COUNT, BARK_LAYER, BARK_TILE, TreeMaps } from './barkBake';
 import { shadowOnly } from '../shadowOnly';
+import { leaderShape } from './leader';
 
 /**
- * Trees v2 (CHANGE_PLAN §38.2): the crowns' skeletons (sim/treeCrowns.ts) as round 3D wood.
+ * Trees v2 (CHANGE_PLAN §trees-2026-11-21.2): the crowns' skeletons (sim/treeCrowns.ts) as round 3D wood.
  *
  * Every piece is a tube along its axis, tapering with its radius, swollen where it leaves its parent; where it is
  * walked its section is flat-topped (a superellipse above, round below) with the top exactly at the floor's height — so
@@ -19,7 +20,7 @@ import { shadowOnly } from '../shadowOnly';
  */
 
 /** traffic on a kind of wood (the worn trails on its top: smoother, lighter) */
-const WEAR: Record<string, number> = { trunk: 0, limb: 0.7, branch: 0.4, twig: 0.15, link: 1 };
+const WEAR: Record<string, number> = { trunk: 0, limb: 0.7, branch: 0.4, twig: 0.15, link: 1, leader: 0 };
 /** the walked section's superellipse exponent (|a|^P + |b|^P = 1 above the axis: a little fuller than a circle, so the
  * walked band on top stays within a millimetre of flat) */
 const P = 2.5;
@@ -359,9 +360,11 @@ function lobeAt(lobes: ReadonlyArray<{ a: number; w: number; e: number }>, phi: 
 
 /**
  * The trunk: a round column from the ground far below, swelling at the top into the crotch's bulb (`crotchShape`),
- * lobed toward its limbs (`crotchLobes`), its top the walked dome.
+ * lobed toward its limbs (`crotchLobes`), its top the walked dome — a ring round the leader, which rises from it in a
+ * flare (leader.ts). The leader's column and cap go into `gl` (drawn with the see-through material), the rest into `g`;
+ * both from one profile, so they meet without a seam.
  */
-function trunk(g: Geo, sk: CrownSkel, p: WoodPiece, layer: number, lod: WoodLod, seed: number): void {
+function trunk(g: Geo, gl: Geo, sk: CrownSkel, p: WoodPiece, layer: number, lod: WoodLod, seed: number): void {
   const nodes = p.nodes;
   // (twice the sides of a limb: the lobes need them)
   const R = 2 * (lod.radial + 4);
@@ -385,8 +388,9 @@ function trunk(g: Geo, sk: CrownSkel, p: WoodPiece, layer: number, lod: WoodLod,
   };
   const ext: number[] = [];
   for (let j = 0; j <= R; j++) ext.push(lobeAt(lobes, (2 * Math.PI * j) / R));
-  // the profile, ring by ring: a position per side (radius from the axis and height at that side) and the ring's wear
-  const rings: Array<{ rho: (j: number) => number; y: (j: number) => number; wear: number }> = [];
+  // the profile, ring by ring: a position per side (radius from the axis and height at that side), the ring's wear and
+  // its centre (the leader leans: off the trunk's axis)
+  const rings: Array<{ rho: (j: number) => number; y: (j: number) => number; wear: number; cx?: number; cz?: number; e1?: THREE.Vector3; e2?: THREE.Vector3 }> = [];
   for (let k = 0; k <= n; k++) {
     const y = y0 + (H * k) / n;
     const r = k === n ? c.rCol : rAt(y);
@@ -404,50 +408,136 @@ function trunk(g: Geo, sk: CrownSkel, p: WoodPiece, layer: number, lod: WoodLod,
     const L = x * x * x * (10 - 15 * x + 6 * x * x);
     rings.push({ rho: (j) => rho0 + ext[j] * L, y: () => yy, wear: 0 });
   }
-  const KD = lod.cap >= 3 ? 9 : 4;
+  // the walked dome: in from the rim to the ring's inner edge round the leader
+  const KD = lod.cap >= 3 ? 7 : 3;
   const walkR = c.Rc * T.walkShare;
+  const hole = sk.holeR;
   for (let k = 1; k <= KD; k++) {
     const f = 1 - k / KD;
+    const rhoOf = (j: number) => hole + (c.rhoR + ext[j] - hole) * f;
     // (worn like a limb's top over the walked part)
-    const w = WEAR.limb * (1 - Math.min(1, Math.max(0, ((c.rhoR * f) / walkR - 0.75) / 0.35)));
+    const w = WEAR.limb * (1 - Math.min(1, Math.max(0, (rhoOf(0) / walkR - 0.75) / 0.35)));
     // (out past the round rim — under a limb, inside it — the dome keeps the rim's height)
-    rings.push({ rho: (j) => (c.rhoR + ext[j]) * f, y: (j) => crotchDomeY(c, Math.min(c.rhoR, (c.rhoR + ext[j]) * f)), wear: w });
+    rings.push({ rho: rhoOf, y: (j) => crotchDomeY(c, Math.min(c.rhoR, rhoOf(j))), wear: w });
+  }
+  // (inside, at the crotch's height: the wood's cross-section, seen only where the leader is see-through)
+  {
+    const base = g.n;
+    vP.set(c.x, sk.topZ - 0.3, c.y);
+    vn.set(0, 1, 0);
+    vt.set(1, 0, 0);
+    g.vert(vP, vn, vt, ou, 0, 0, sk.holeR, layer, 0);
+    for (let j = 0; j <= R; j++) {
+      const phi = (2 * Math.PI * j) / R;
+      vP.set(c.x + Math.cos(phi) * sk.holeR * 0.99, sk.topZ - 0.3, c.y + Math.sin(phi) * sk.holeR * 0.99);
+      g.vert(vP, vn, vt, ou + Math.cos(phi) * sk.holeR, Math.sin(phi) * sk.holeR, 0, sk.holeR, layer, 0);
+    }
+    for (let j = 0; j < R; j++) g.idx.push(base, base + 2 + j, base + 1 + j);
+  }
+  // the leader's foot: the dome turns up in a cove (a quarter ellipse) to the leader's radius — leaving the dome level,
+  // meeting the column upright
+  const L = leaderShape(sk);
+  const yH = crotchDomeY(c, hole);
+  const KF = lod.cap >= 3 ? 7 : 3;
+  for (let k = 1; k <= KF; k++) {
+    const th = (k / KF) * (Math.PI / 2);
+    const rho = sk.leadR + (hole - sk.leadR) * (1 - Math.sin(th));
+    const yy = yH + (sk.topZ + L.flareH - yH) * (1 - Math.cos(th));
+    rings.push({ rho: () => rho, y: () => yy, wear: 0 });
+  }
+  // the leader's column (see-through where it hides the view's centre), then its rounded top under the top branches
+  const split = rings.length - 1;
+  for (let k = 1; k < L.rings.length; k++) {
+    const lr = L.rings[k];
+    rings.push({ rho: () => lr.r, y: () => lr.y, wear: 0, cx: lr.x, cz: lr.z });
+  }
+  // on up its first top branch (the column carried on, bending out), rings square to its axis — the frame carried along
+  // the bend — then a rounded tip
+  const main = L.tops.find((t) => t.parent === -2);
+  const e1 = new THREE.Vector3(1, 0, 0);
+  const e2 = new THREE.Vector3(0, 0, 1);
+  const tPrev = new THREE.Vector3(0, 1, 0);
+  const tCur = new THREE.Vector3();
+  const qRot = new THREE.Quaternion();
+  if (main) {
+    const ns = main.nodes;
+    const at = (k: number) => new THREE.Vector3(ns[k].x, ns[k].z, ns[k].y);
+    for (let k = 1; k < ns.length; k++) {
+      tCur.subVectors(at(Math.min(ns.length - 1, k + 1)), at(k - 1)).normalize();
+      qRot.setFromUnitVectors(tPrev, tCur);
+      e1.applyQuaternion(qRot);
+      e2.applyQuaternion(qRot);
+      tPrev.copy(tCur);
+      const cN = at(k);
+      rings.push({ rho: () => ns[k].r, y: () => cN.y, wear: 0, cx: cN.x, cz: cN.z, e1: e1.clone(), e2: e2.clone() });
+    }
+    const tip = at(ns.length - 1);
+    const rt = ns[ns.length - 1].r;
+    const KC = lod.cap >= 3 ? 3 : 1;
+    for (let k = 1; k <= KC; k++) {
+      const psi = (k / KC) * (Math.PI / 2);
+      const cN = tip.clone().addScaledVector(tPrev, 0.7 * rt * Math.sin(psi));
+      rings.push({ rho: () => Math.max(0.05, rt * Math.cos(psi)), y: () => cN.y, wear: 0, cx: cN.x, cz: cN.z, e1: e1.clone(), e2: e2.clone() });
+    }
   }
   // positions, then normals from the neighbours round and along (outward: along × round)
   const P: THREE.Vector3[][] = rings.map((rg) => {
     const row: THREE.Vector3[] = [];
+    const cx = rg.cx ?? c.x;
+    const cz = rg.cz ?? c.y;
     for (let j = 0; j <= R; j++) {
       const phi = (2 * Math.PI * j) / R;
       const rho = rg.rho(j);
-      row.push(new THREE.Vector3(c.x + Math.cos(phi) * rho, rg.y(j), c.y + Math.sin(phi) * rho));
+      if (rg.e1 && rg.e2) row.push(new THREE.Vector3(cx, rg.y(j), cz).addScaledVector(rg.e1, Math.cos(phi) * rho).addScaledVector(rg.e2, Math.sin(phi) * rho));
+      else row.push(new THREE.Vector3(cx + Math.cos(phi) * rho, rg.y(j), cz + Math.sin(phi) * rho));
     }
     return row;
+  });
+  // (the bark's round measure: the column's girth up to the leader, then easing to each ring's own over the leader's
+  // first rings — a thin branch keeps its bark's real size)
+  const girth = rings.map((rg, i) => {
+    if (i <= split) return circ;
+    const own = 2 * Math.PI * Math.max(1, rg.rho(0));
+    return circ + (own - circ) * Math.min(1, (i - split) / 4);
   });
   const dA = new THREE.Vector3();
   const dR = new THREE.Vector3();
   let len = 0;
   let prev = -1;
+  let prevL = -1;
   for (let i = 0; i < rings.length; i++) {
-    if (i > 0) len += Math.hypot(rings[i].rho(0) - rings[i - 1].rho(0), rings[i].y(0) - rings[i - 1].y(0));
-    const base = g.n;
-    for (let j = 0; j <= R; j++) {
-      const jj = j % R;
-      const phi = (2 * Math.PI * j) / R;
-      dR.subVectors(P[i][(jj + 1) % R], P[i][(jj + R - 1) % R]);
-      dA.subVectors(P[Math.min(rings.length - 1, i + 1)][jj], P[Math.max(0, i - 1)][jj]);
-      vn.crossVectors(dA, dR);
-      if (vn.lengthSq() < 1e-10) vn.set(0, 1, 0);
-      vn.normalize();
-      vt.set(-Math.sin(phi), 0, Math.cos(phi));
-      g.vert(P[i][j], vn, vt, (j / R) * circ + ou, len, Math.max(0, vn.y), Math.max(rings[i].rho(j), 1), layer, rings[i].wear);
+    if (i > 0) len += P[i][0].distanceTo(P[i - 1][0]);
+    // (the ring where the leader starts goes into both)
+    const into: Geo[] = i < split ? [g] : i === split ? [g, gl] : [gl];
+    for (const G of into) {
+      const base = G.n;
+      for (let j = 0; j <= R; j++) {
+        const jj = j % R;
+        const phi = (2 * Math.PI * j) / R;
+        dR.subVectors(P[i][(jj + 1) % R], P[i][(jj + R - 1) % R]);
+        dA.subVectors(P[Math.min(rings.length - 1, i + 1)][jj], P[Math.max(0, i - 1)][jj]);
+        vn.crossVectors(dA, dR);
+        if (vn.lengthSq() < 1e-10) vn.set(0, 1, 0);
+        vn.normalize();
+        const rg = rings[i];
+        if (rg.e1 && rg.e2) vt.copy(rg.e1).multiplyScalar(-Math.sin(phi)).addScaledVector(rg.e2, Math.cos(phi));
+        else vt.set(-Math.sin(phi), 0, Math.cos(phi));
+        G.vert(P[i][j], vn, vt, (j / R) * girth[i] + ou, len, Math.max(0, vn.y), Math.max(rings[i].rho(j), 1), layer, rings[i].wear);
+      }
+      const pv = G === g ? prev : prevL;
+      if (pv >= 0) for (let j = 0; j < R; j++) G.idx.push(pv + j, base + j, pv + j + 1, pv + j + 1, base + j, base + j + 1);
+      if (G === g) prev = base;
+      else prevL = base;
     }
-    if (prev >= 0) for (let j = 0; j < R; j++) g.idx.push(prev + j, base + j, prev + j + 1, prev + j + 1, base + j, base + j + 1);
-    prev = base;
   }
 }
 
 /** The wood of every crown and bough: chunks of LODs, ready to add to the canopy's group. */
-export function buildWood(data: CanopyData, material: THREE.Material, extra: ReadonlyArray<{ piece: WoodPiece; tree: number }> = []): THREE.Group {
+/**
+ * `cutMaterial` draws the leaders (leader.ts: the trunks rising on past their crotches, their top branches) — the same
+ * bark, see-through where one hides the view's centre (`cutPatch`); without it they get `material`.
+ */
+export function buildWood(data: CanopyData, material: THREE.Material, extra: ReadonlyArray<{ piece: WoodPiece; tree: number }> = [], cutMaterial: THREE.Material = material): THREE.Group {
   const group = new THREE.Group();
   group.name = 'canopyWood';
   const CELL = 256;
@@ -460,6 +550,11 @@ export function buildWood(data: CanopyData, material: THREE.Material, extra: Rea
   };
   data.skels.forEach((sk, ti) => {
     const cr = sk.pieces.length ? crotchShape(sk) : null;
+    // the leader's top branches: with its trunk (swollen where they leave the top)
+    // (the first is the column carried on: drawn with the trunk; the others swollen where they leave it)
+    leaderShape(sk).tops.forEach((p, i) => {
+      if (p.parent !== -2) put(`t${ti}`, p, sk, ti * 1000 + 900 + i, true);
+    });
     sk.pieces.forEach((p, pi) => {
       if (p.kind === 'trunk') return put(`t${ti}`, p, sk, ti * 1000 + pi, false);
       const m = p.nodes[Math.floor(p.nodes.length / 2)];
@@ -521,40 +616,47 @@ export function buildWood(data: CanopyData, material: THREE.Material, extra: Rea
   const casters = new THREE.Group();
   casters.name = 'canopyWoodShadow';
   for (const c of chunks.values()) {
-    const lod = new THREE.LOD();
-    lod.name = 'woodChunk';
-    // (a LOD picks its level by its own position's distance from the camera: the chunk sits at its centre, its
-    // geometry moved back by as much)
-    let centre: THREE.Vector3 | null = null;
-    let coarse: THREE.BufferGeometry | null = null;
-    WOOD_LODS.forEach((L, li) => {
+    // each level's wood, and the leader's (see-through) apart
+    const levels = WOOD_LODS.map((L) => {
       const g = new Geo();
+      const gl = new Geo();
       for (const part of c.parts) {
         const layer = layerOf(part.sk, part.p);
-        if (part.p.kind === 'trunk' && part.sk) trunk(g, part.sk, part.p, layer, L, part.seed);
-        else tube(g, part.p, layer, L, part.seed, part.flare, part.s0, part.collar);
+        if (part.p.kind === 'trunk' && part.sk) trunk(g, gl, part.sk, part.p, layer, L, part.seed);
+        else tube(part.p.kind === 'leader' ? gl : g, part.p, layer, L, part.seed, part.flare, part.s0, part.collar);
       }
-      const geo = g.build();
-      if (!geo) return;
-      if (!centre) centre = geo.boundingSphere!.center.clone();
-      geo.translate(-centre.x, -centre.y, -centre.z);
-      geo.computeBoundingSphere();
-      const m = new THREE.Mesh(geo, material);
-      m.castShadow = false;
-      m.receiveShadow = true;
-      m.userData.noShadow = true;
-      lod.addLevel(m, li === 0 ? 0 : WOOD_FAR);
-      coarse = geo;
+      return [g.build(), gl.build()];
     });
-    if (!centre || !coarse) continue;
-    lod.position.copy(centre);
-    group.add(lod);
-    const sh = new THREE.Mesh(coarse, material);
-    sh.name = 'woodShadow';
-    sh.castShadow = true;
-    sh.receiveShadow = false;
-    sh.position.copy(centre);
-    casters.add(sh);
+    for (const w of [0, 1]) {
+      const lod = new THREE.LOD();
+      lod.name = w ? 'leaderChunk' : 'woodChunk';
+      // (a LOD picks its level by its own position's distance from the camera: the chunk sits at its centre, its
+      // geometry moved back by as much)
+      let centre: THREE.Vector3 | null = null;
+      let coarse: THREE.BufferGeometry | null = null;
+      levels.forEach((lv, li) => {
+        const geo = lv[w];
+        if (!geo) return;
+        if (!centre) centre = geo.boundingSphere!.center.clone();
+        geo.translate(-centre.x, -centre.y, -centre.z);
+        geo.computeBoundingSphere();
+        const m = new THREE.Mesh(geo, w ? cutMaterial : material);
+        m.castShadow = false;
+        m.receiveShadow = true;
+        m.userData.noShadow = true;
+        lod.addLevel(m, li === 0 ? 0 : WOOD_FAR);
+        coarse = geo;
+      });
+      if (!centre || !coarse) continue;
+      lod.position.copy(centre);
+      group.add(lod);
+      const sh = new THREE.Mesh(coarse, material);
+      sh.name = 'woodShadow';
+      sh.castShadow = true;
+      sh.receiveShadow = false;
+      sh.position.copy(centre);
+      casters.add(sh);
+    }
   }
   shadowOnly(casters);
   group.add(casters);
@@ -620,11 +722,52 @@ export function hazePatch(): import('../shaderPatch').ShaderPatch {
 }
 
 /**
+ * The leaders see-through where they hide the view's centre (user 2026-12-20): a leader's fragment nearer the camera
+ * than the camera's target and within a small window round the line to it (14 mm at the target's distance) — or very
+ * near the camera — is dropped in a dither that fades in over the window's edge. `uCutFocus` is the camera's target (view.ts sets it each frame in the
+ * trees); `uCutOn` 0 turns it off.
+ */
+export const canopyCut = {
+  uCutFocus: { value: new THREE.Vector3() },
+  uCutOn: { value: 0 },
+};
+
+export function cutPatch(): import('../shaderPatch').ShaderPatch {
+  return {
+    key: 'leaderCut',
+    uniforms: canopyCut,
+    fragmentHeader: 'uniform vec3 uCutFocus; uniform float uCutOn;',
+    fragment: [
+      [
+        '#include <clipping_planes_fragment>',
+        `#include <clipping_planes_fragment>
+        if (uCutOn > 0.5) {
+          vec3 _cv = uCutFocus - cameraPosition;
+          float _cL = length(_cv);
+          vec3 _cd = _cv / max(_cL, 1e-3);
+          vec3 _cw = vWP - cameraPosition;
+          float _ca = dot(_cw, _cd);
+          // (in front of the target and above its height only: a window 14 mm round it at its distance — a few ants' room — fading out by 24;
+          // and anything within a fifth of the way to it)
+          float _front = smoothstep(_cL - 2.0, _cL - 14.0, _ca) * smoothstep(uCutFocus.y + 1.0, uCutFocus.y + 5.0, vWP.y);
+          float _cone = 1.0 - smoothstep(14.0, 24.0, length(_cw - _cd * _ca) * _cL / max(_ca, 1e-3));
+          float _near = 1.0 - smoothstep(0.14 * _cL, 0.26 * _cL, _ca);
+          float _cut = _front * max(_cone, _near);
+          int _bi = int(mod(gl_FragCoord.x, 4.0)) + 4 * int(mod(gl_FragCoord.y, 4.0));
+          float _bt = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0)[_bi] / 16.0 + 0.03;
+          if (1.0 - _cut < _bt) discard;
+        }`,
+      ],
+    ],
+  };
+}
+
+/**
  * The bark material: the baked species tile by its millimetres, moss on the upper sides and in the furrows of damp
  * wood, lichen crusts on the ridges, the walked tops worn smooth and paler, a knot or a bore hole now and then, the
  * furrows and the undersides shaded; dappled sun.
  */
-export function woodMaterial(maps: TreeMaps): THREE.MeshStandardMaterial {
+export function woodMaterial(maps: TreeMaps, cut = false): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0, envMapIntensity: 0.4 });
   addPatch(mat, WORLD_POS_PATCH);
   addPatch(mat, dapplePatch());
@@ -719,5 +862,7 @@ float barkRough = 0.9; vec4 barkN = vec4(0.5, 0.5, 0.5, 1.0); float barkMoss = 0
   });
   addPatch(mat, coverPatch());
   addPatch(mat, hazePatch());
+  // (the leaders' copy: see-through at the view's centre)
+  if (cut) addPatch(mat, cutPatch());
   return mat;
 }

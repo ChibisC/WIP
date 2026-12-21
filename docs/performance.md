@@ -701,7 +701,7 @@ and textures, and the distance is computed only for carves; the same with the ma
 come late and out of turn with forced rebuilds between (and a dive waits for the worker); a texture ring with rows
 named at commit always holds the data in the texture bound.
 
-## Trees v2: real trees in tiers (claude/trees/02-spec-trees-look-and-tiers.md, CHANGE_PLAN §38)
+## Trees v2: real trees in tiers (claude/trees/02-spec-trees-look-and-tiers.md, CHANGE_PLAN §trees-2026-11-21)
 The canopy went from flat painted branch bands to round wood, baked bark, instanced leaves and 2–4 tiers. The spec
 asks for the trees scene benched before and after, within v5's targets, and nothing drawn when the layer is off or
 off screen. How it is kept cheap:

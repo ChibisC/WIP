@@ -2,7 +2,7 @@
  * The Trees map of every map (and a procedural one): builds the canopy, reports its trunks, climb points, sites, food and
  * walkable hexes, checks that every crown hangs together with its trunk top (sim/trees.ts prunes what does not), that
  * every site and food item is reachable from a trunk top, and that every climb point stands on walkable ground.
- * Trees v2 (CHANGE_PLAN §38): every tree has 2–4 tiers with floor reachable from its trunk top, the sloping branches
+ * Trees v2 (CHANGE_PLAN §trees-2026-11-21): every tree has 2–4 tiers with floor reachable from its trunk top, the sloping branches
  * are no steeper than the ground's ramps, no two neighbouring floor cells differ by more than a walkable step (the
  * drops are rock), and how much of each tier's floor the cliff seams kept.
  *
@@ -136,7 +136,14 @@ for (const id of ids) {
     // (2–4 tiers on its own reachable floor, its crotch's among them; a small tree under a giant's crown keeps fewer of
     // its own: its low boughs pass beneath the giant's higher floor)
     check(`${id}: tree ${i} (${sk.style}, ${sk.tiers} tiers) has 2–4 tiers on reachable floor`, sk.tiers >= 2 && sk.tiers <= 4 && seen.size >= 2 && seen.has(sk.topLv), `tiers ${[...seen.entries()].sort((a, b) => a[0] - b[0]).map(([l, c]) => `${l}: ${c}`).join(', ')} cells; crotch on tier ${sk.topLv}`);
-    check(`${id}: tree ${i}'s climb arrives on the crotch's tier`, t.z === sk.topZ && Math.abs(td.h[Math.floor(t.y / g.cell) * g.w + Math.floor(t.x / g.cell)] - sk.topZ) < 1e-6);
+    // (each climb comes out on the crotch's ring round the leader, on its own side; nothing is floor inside the leader)
+    const arrive = t.climbs.map((e) => {
+      const p = g.hexCenter(e.q);
+      return td.h[Math.floor(p.y / g.cell) * g.w + Math.floor(p.x / g.cell)];
+    });
+    check(`${id}: tree ${i}'s climbs arrive on the crotch's tier`, t.climbs.length > 0 && t.z === sk.topZ && arrive.every((h) => Math.abs(h - sk.topZ) < 1e-6), arrive.map((h) => h.toFixed(1)).join(' '));
+    const inLeader = td.h[Math.floor(t.y / g.cell) * g.w + Math.floor(t.x / g.cell)];
+    check(`${id}: tree ${i}'s leader stands in its crotch (no floor inside it)`, inLeader < 0 && sk.leadZ > sk.topZ, `floor ${inLeader.toFixed(1)}`);
   });
   // every tree joined to the others by boughs (user 2026-11-07): one crown
   const comps = new Set<number>();
