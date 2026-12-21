@@ -1,0 +1,21 @@
+Underground Dominion — Lag Hunt — build ud-mp-16 — 2026-12-21 06:06 UTC (run by Claude in the user's Chrome, plugged in, battery 100 %)
+Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36
+GPU ANGLE (Apple, ANGLE Metal Renderer: Apple M5, Unspecified Version); 10 cores; screen 1470×956 at 2× (window 1200×730)
+quality high; display 60 Hz
+
+== SUMMARY
+freezes over 100 ms after loading: 0 — none
+  arena-saiy 59.8 FPS (avg 16.7 ms, p95 18) · over 33 ms 11 of 6881 · over 100 ms 0 · worst 34 ms · sim tick avg 2.9 / max 16.9 ms, kept up 100 % · load 5.6 s
+
+## Battle arena: Saiy-Ants against fire ants, armies of 10, 50, 100 and 300 a side
+load 5.6 s (pre-warm 3.5 s) · 6881 frames in 112 s · 59.8 FPS · main thread 6.6 ms (render 3.68, units 2.75, ui 0.22, msg 0.14, events 0.03, creatures 0.02)
+draw calls 74 · triangles 1940k · GPU memory ≈ 888 MB · 208 ants · shader links during the run 0 · texture uploads 28402 · worker messages 23 KB
+  every step 16.7 ms average; "zoom in on 600 fighting" 17.1 (9 frames of 33–34 ms: one missed refresh each — 8–9 small texture uploads, units 5–11 ms on the main thread), "close" 16.8 (2), the rest 0
+v8 changes (each undone in turn; frame ms with / undone): all 16.7 / 16.7 — held at the display's 60 Hz with room to spare, so no difference shows
+GPU at the end (every pass waited for): 59 ms: scene 15.4, shadow maps 12.9, bloom 9.8, ambient occlusion 3.4, depth of field blur (half) 2.2, depth of field and grade 1.9, occlusion applied 1.6, tone mapping 1.4
+  triangles: shadow ants lod1 845k, ants lod1 845k, terrain 79k …
+
+Earlier the same evening (2026-12-21 ~04:05 UTC), Chrome on the same Mac, charging at 28 %: the same arena scene sampled
+every 4 s held 60 FPS throughout, up to 602 ants fighting (no frame over 33 ms). The built-in browser of the Claude desktop
+app could not be measured (its pane was hidden: Chromium ran the page at 1 frame a second).
+Not measured yet: Safari, and on battery / Low Power Mode (the user plays in Safari and the Claude app).
