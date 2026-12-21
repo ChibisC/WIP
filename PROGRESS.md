@@ -2309,3 +2309,5 @@ Plan and record: `CHANGE_PLAN.md` §33. Design: `DESIGN.md` §3.13. Player notes
 - **Checks:** `tests/species.ts` "leafcutters bite only" (no sting in the morph data or the built models, no threat
   display alarmed or fighting, the fire ant's flagging kept); golden `species_atta.png` re-rendered (20 pixels at the
   gaster tip).
+- **Merged** into `main` as `55be85c` (fast-forward; main had not moved); game artifact v64 (built game smoke test: an
+  arena with leafcutters runs, no page errors); handoff 33.
