@@ -1927,6 +1927,116 @@ happens; the build machine, SwiftShader), then fixed without changing the pictur
    quadrant a frame, each quadrant costing ~70% of the whole (the instanced ants and grass are drawn in every one):
    four hitches and twice the work. Now drawn whole every 30 s, and a climb reuses a picture younger than 30 s (the
    age it may reach while one stays); the screenshot harness and loading still draw it.
+## 38. Performance v6 — no freezes, ever: nothing happens for the first time in play (user spec 2026-11-24, claude/performance/06-spec-performance-v6-no-hitches-ever.md) — branch `feature/performance-v6`
+The user's recording of the arena: a 4.1 s freeze dropping two fire-ant armies in; 1.2/0.35/0.8 s mid-fight and on
+zooming in; 0.55–0.72 s after "Blue wins". Measured on the build machine first (`tests/browser/arena_spawn_probe.py`:
+every frame's main thread, parts, GL work and notes; each program linked in play with the object drawn or shadowed),
+then fixed without changing the picture or the simulation (`docs/performance.md` "Performance v6"):
+1. **The arena roster built while loading.** `sim/arena.ts arenaRosterCastes` (the panel's list, shared), and
+   `session.spawnableMorphs` builds every caste it can drop in during the pre-warm (the surface's renderer; drawn by its
+   warm-up). The spawn frame 4811 ms → 37 ms. A story level's arrivals too: every caste its scenes' `ants` name and every
+   caste of a visiting party's species, in every renderer (a party can go down into a nest).
+2. **One detail-bake material** (`render/bake/detailBake.ts`): the same program and uniforms for every recipe (the same
+   pixels), so a model's build no longer links a program per species: 27 roster builds 69.2 s → 17.6 s here.
+3. **Every caster's shadow program drawn while loading** (`render/prewarm.ts shadowTwins`, called by `warmScene`):
+   three's shared depth material re-picks its program only when the kind of object changes, with the map and side of
+   the caster it changes at, so the variants loading built depended on draw order; the arena anthill's rebuilt mound
+   needed one nothing had been drawn with (2.5–6.4 s frames). Twins with their own depth materials — kept for the game,
+   one set per scene (the scene's light counts are in a program's key, and a depth material keeps the program it first
+   got) — make the warm-up's shadow pass draw every caster's own variant. The anthill rebuild's compile hook also
+   compiles shadow stand-ins (`shadowStandIns`).
+4. **Effects ready before play.** The glue streams, the acid jet and fizz, the glue shell and the termites' glue pass
+   made in the pre-warm when a conehead or sickle-jaw can be in the match (`AntRenderer.prepareFx`,
+   `TermiteLayer.prepareFx`); boss wind-ups' still parts share kept materials and hidden keepers hold the wind-up and
+   slam programs (each wind-up's disposal released the program, so every wind-up compiled again); the warm-up draws
+   instanced geometry with no instances (one).
+5. **Instance buffers keep their frame when they grow** (ant buckets with their body rows, health bars, team rings,
+   termites, creature parts): the instances written before the growth were drawn at the origin for a frame.
+6. **Sounds.** The music stingers and the narrator's cue made in the pre-warm (44 ms, 15 ms a take on the main thread
+   at first play); every non-streamed sound decoded in the background after the first click (creatures', species' and
+   titans' sounds were silent at their first play).
+7. **The lag recorder** (`core/profiler.ts lag`, `ui/lagReport.ts`): every frame over 100 ms in play with its causes and
+   the game's state; Menu → Graphics → "Copy lag report" and a button beside the F3 overlay. `prof.playing` is set when
+   play starts (it never was). UI buttons' work counts toward the frame (`ui/dom.ts`).
+8. **The hitch hunter** (`tests/browser/hitch_hunter.py`): the arena, a four-colony match, the trees and a story
+   night played like a person; fails on a link, an upload over 2 MB or a main-thread frame over 50 ms in play. The
+   benchmark reports each scene's first seconds (`startHitches`: the arena's spawn was erased by the warm-up's reset)
+   and its arena is titled with what it measures (300 units: the arena drops 50 at most).
+9. **After "Blue wins"**: a whole battle at 8× to its end and 10 s after had no main-thread frame over 33 ms and no
+   compile here; likely the system's screen recorder (the user's guess) — the lag report from the Mac will tell.
+Open: the Mac and iPhone reports (`?bench=1` and the lag report) drive the rest, with v5's open work (§35.3); the
+user's recordings themselves were not in this session (frames changed per second: to measure when attached).
+
+## 39. Performance v7 — find every lag and freeze on the user's own devices (user spec 2026-11-25, claude/performance/07-spec-performance-v7-find-and-fix-everything.md; user 2026-11-27: "the game still lags … especially with the species saiyants") — branch `feature/performance-v7`
+The user (2026-11-27) also asked whether the game "runs math simulations behind the scenes before they actually
+happen": it does not. The simulation runs in its worker one 1/20 s tick at a time as real time passes (`core/loop.ts`
+adds real time × speed and asks for whole ticks; `game/simHost.ts` sends them in batches of at most 24, fewer when
+ticks are slow); the picture is drawn a little behind the newest tick (`game/playout.ts`: about one tick plus the
+arrival jitter) so motion is smooth. The only run on a copy is the worker's warm-up at loading (`worker/warmUp.ts`:
+up to 40 ticks on a throw-away copy, to have the JavaScript engine compile the simulation; discarded). When ticks take
+longer than 50 ms the picture comes in bunches and the game falls behind — measured per scene by the Lag Hunt.
+Plan, in order:
+1. **The Lag Hunt** (`dev/lagHunt.ts`; Menu → Graphics → Run Lag Hunt, `?lagHunt=1`): six scenes (the arena with
+   Saiy-Ants in armies of 10–300 a side; every roster species in turn and creatures; a four-colony match as the
+   Saiy-Ants — the nest, the areas, 1×–8×; the trees; a story night; the big fight), the game playing itself, every
+   frame recorded with its step, causes (compiles, uploads, the frame's parts, notes), the simulation's tick time and
+   whether it kept up; a report with the summary first, Copy and Download. Asked of the user on the Mac (plugged in)
+   and the iPhone/iPad.
+2. **Saiy-Ants, measured first** (the user's report): the simulation (`tools/perf/arenaStress.ts`: every tick of the
+   arena's fights, by species, 50–300 a side, with a CPU profile) and the drawing (`tests/browser/species_cost_probe.py`:
+   each caste's army at the same place and camera, the frame, triangles, detail levels, and the GPU breakdown's ant
+   draws waited for one by one).
+3. **The issue list** `docs/performance/issues.md`: everything found, its cause, cost and status.
+4. Fixes in order of what the user feels; the golden set, `same.sh`, determinism, `npm test`; a test build each cycle.
+Cycle 1 (2026-11-27): the Lag Hunt built (menu, start menu, `?lagHunt=1`; checks in `tests/performance.ts`;
+`tests/browser/lag_hunt_run.py` runs it here); the Saiy-Ants measured — the simulation within budget at the arena's
+largest (`tools/perf/arenaStress.ts`, issue 5: watch), their drawing ~1.6× an ordinary ant at middle distance (issue 6:
+the hair locks' strands on the middle-distance model; the comparison and its costs went to the user, the game's look
+unchanged until they choose: `?saiyStrands=N`). `same.sh` ALL SAME. Next: the user's Lag Hunt reports from the Mac
+and the iPhone/iPad, then the next cycle from them.
+
+## §perf-2026-12-18. Performance v8 — the graphics may change for speed, tastefully; new systems that help (user spec 2026-12-18, claude/performance/08-spec-performance-v8-optimize-graphics.md) — branch `perf/v8-graphics`
+The user lifted the pixel-identical rule: "You may change the graphics in ways that make the game run better, and add
+new elements to the game that help performance, as long as the changes aren't so drastic that the game looks bad."
+The rule now: looks as good, runs much better — before/after pictures at the zooms that matter, a blind review, a
+measured gain, and the user's rating per change (rejected ones are switched off). The close-up view keeps full detail;
+the species' signature features, the realism look and readable units stay. The simulation never changes.
+
+Every v8 change has its own switch (`render/gfx.ts`: `?v8=0` all off, `?v8off=a,b`), so one build renders the before and
+after pictures, the benchmark's effect step times each change on the user's device ("v8 undone: …"), and a change the
+user rejects is turned off alone.
+
+Blocked before v8 (issue list, handoffs 26–31): the Saiy-Ant hair strands (issue 6), the arena's 8 M triangles (the
+close model at the canvas's pixels), depth of field at full resolution (8.6 ms on the Mac at 2×), ambient occlusion
+(6.0 ms), shadows (5.8 ms), the ground's fragment shader (half the scene pass on the build machine), the nest's ground.
+
+Batch 1:
+1. `saiyHair` — the Saiy-Ants' middle-distance model: the six locks without their strands (locks, scalp cap and root
+   swellings kept; close-up unchanged). Re-baselines the four saiy morph hashes only.
+2. `dofHalf` — depth of field gathered at half resolution (one texture a tap: colour + blur size), blended in by each
+   pixel's own blur size at full resolution.
+3. `aoLite` — ambient occlusion with 8 samples instead of 12; the occlusion carries its linear depth (half floats) so
+   the blur reads one texture a tap (the packing is always on: it changes nothing visible).
+4. `upscaleLite` — the Retina upscale with the five-tap Catmull-Rom (the corners' ~2 % weights dropped).
+5. `groundSkip` — the ground does not sample a layer whose highest possible blend score is below the blend's reach: the
+   same pixels exactly, 6 texture taps fewer for each layer left out.
+6. `crowdLod` — the ants' detail picked by the pixels drawn on Retina (1.5×), and a close-detail budget: about 60 ants
+   at the close model on screen per area (the threshold rises in a crowd, the rest cross-fade to the middle model; an
+   ant over 175 px always has the close model).
+New systems, batch 1: the presets Low, Medium, High, **Ultra** (High at full cost: effects at the full 2×, the old
+depth of field / occlusion / close models), **Battery saver** (30 frames a second, Auto held at Medium or lower), and
+Auto fixed for screens held to 30 Hz (it stepped everything down for nothing in Low Power Mode).
+Then: the review page with the pairs and gains, a test build, the user's ratings and Lag Hunt; batch 2 from them
+(shadows, the nest ground, effect budgets, crowd animation rates, caching).
+
+## §ants-2026-12-20. Leafcutters bite only: no sting on the models, no threat display (user 2026-12-20: "leafcutter ants are still seen to have stingers in gameplay, they should only have melee bite attacks and normal walking animations without stingers") — branch `ants/atta-no-sting`
+- Cause: the sim had no sting for any Atta caste (`tests/casteAbilities.ts`), but the models kept the fire ants' sliding
+  sting (`render/ants/morphs.ts` `gaster.sting: true`), and `game/antViews.ts` gave alarmed leafcutters the alarm pose
+  (pose 8: the shader lifts the body on planted legs, waves the raised gaster and slides the sting ¾ out).
+- `morphs.ts`: `sting: false, pore: 0` on `atta_minim/media/soldier/major/queen` (no sting, no acidopore: a plain tip).
+- `antViews.ts`: leafcutters in alarm keep the open jaws and raised antennae, no raised gaster and no alarm pose; a sim
+  alarm pose is cleared for them too; in a fight the gaster 0.1. Attacks unchanged (`antMotion.ts attackPlan`: bites).
+- Tests: `tests/species.ts` "leafcutters bite only". Morph hashes: `atta_*` only. Golden `species_atta.png` re-rendered.
 
 ## §trees-2026-11-21. Trees v2 — real trees: branch tiers like the ground's levels, real trunks and limbs, bark and leaves (user spec 2026-11-21, claude/trees/02-spec-trees-look-and-tiers.md) — branch `feature/trees-v2`
 Off `main` `a39bc06`. User decisions: 2–4 tiers joined by sloping branches that work like the ground's ramps; the

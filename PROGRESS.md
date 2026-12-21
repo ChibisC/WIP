@@ -2225,6 +2225,32 @@ Plan and record: `CHANGE_PLAN.md` §33. Design: `DESIGN.md` §3.13. Player notes
   to main (the flood shot within its noise); `same.sh` ALL SAME; `npm test`; UI test 13/13; build smoke (the
   worker answered).
 
+## 2026-11-24 — Performance v6: no freezes, ever (CHANGE_PLAN §38)
+- **The user's recording** (the arena: a 4.1 s freeze dropping two fire-ant armies in; 1.2/0.35/0.8 s mid-fight and on
+  zooming in; 0.55–0.72 s after "Blue wins"), reproduced on the build machine (`tests/browser/arena_spawn_probe.py`):
+  - the spawn: the fire-ant models built in the frame (4811 ms of main thread; the arena's colonies are garden ants, so
+    the pre-warm built none of its roster), most of a build a program linked per species for the detail bake;
+  - the fight and zoom: one shadow program linked in play (2.5–6.4 s frames) for the arena anthill's mound, rebuilt
+    when its team's ants came — three's shared depth material picks its variant by draw order, and loading had never
+    drawn this one;
+  - after "Blue wins": nothing of the game's (a whole battle at 8× to its end and after: no frame over 33 ms, no
+    compile) — likely the screen recorder, as the user guessed; the lag report will say.
+- **Fixed, the same pictures and results:** the arena roster and a story level's arrivals built while loading; one
+  detail-bake material; every shadow caster's own depth program drawn by the warm-up (`shadowTwins`, kept per scene);
+  the glue/acid effects, boss wind-ups and slam rings ready before play; grown instance buffers keep their frame; the
+  stingers and the narrator's cue made while loading, every sound decoded in the background. Spawn frame 4811 → 37 ms;
+  the roster's builds 69.2 → 17.6 s (in loading); no program linked in play through a spawn, a zoom and a battle.
+- **New:** the lag recorder — Menu → Graphics → **Copy lag report** (and beside F3): every frame over 100 ms in play
+  with what was in it (a program linked is named) and what the game was doing; `tests/browser/hitch_hunter.py` (the
+  arena, a match, the trees, a story night; fails on a link, a big upload or a main-thread frame over 50 ms); the
+  benchmark reports each scene's first seconds (the arena's spawn).
+- Checks: the hitch hunter passes every scene (thin here outside the arena: SwiftShader draws the big world once every
+  ~13 s); golden 13 of 13 match `main` (12 pixel for pixel, the fight within its run-to-run noise); `same.sh` ALL SAME;
+  `npm test` (the action-lag nest test "dig orders … maps" failed twice under heavy load — golden renders running —
+  and passed alone, as it does on `main`: timing-sensitive, not this change); build smoke (the arena in the built
+  game, the worker running, the lag recorder on).
+- **Merged** into `main` as `106223d` (game artifact v61, an interim build for the user to test); handoff 30.
+
 ## 2026-11-24 — Trees v2: real trees in tiers, round wood, bark and leaves (CHANGE_PLAN §trees-2026-11-21; in review)
 - **The user's spec** (claude/trees/02-spec-trees-look-and-tiers.md): the canopy read as one flat level seen straight
   down; now 2–4 tiers like the ground's terraces, sloping branches as the ramps, the tilted camera, trunks and limbs as
@@ -2265,6 +2291,67 @@ Plan and record: `CHANGE_PLAN.md` §33. Design: `DESIGN.md` §3.13. Player notes
   upper part lobed out under each limb, so the trunk flows into the limbs' undersides; wider, longer collars. Stills
   re-shot, review page round 3.
 
+## 2026-11-27 — Performance v7, cycle 1: the Lag Hunt; Saiy-Ants measured (CHANGE_PLAN §39)
+- **The user's question** ("does it run math simulations behind the scenes before they happen?"): no — one tick at
+  a time as real time passes, drawn a little behind the newest tick; only the loading warm-up runs on a throw-away
+  copy (`docs/performance.md` "Performance v7").
+- **The Lag Hunt** (Menu → Graphics → Run Lag Hunt, the start menu's Graphics row, `?lagHunt=1`): six self-playing
+  scenes (the arena with Saiy-Ants 10–300 a side and every species, a match as the Saiy-Ants, the trees, a story night,
+  the big fight), every frame recorded with its step and causes, the simulation's keeping-up, the GPU breakdown;
+  a report with the summary first, Copy and Download.
+- **Saiy-Ants:** the simulation is within budget (`tools/perf/arenaStress.ts`: 300 a side 4.4 ms a tick, worst 26);
+  the drawing is not: at middle distance a Saiy-Ant costs ~1.6× an ordinary ant of its size (its hair locks: 1.9k of
+  the middle-distance model's 5.1k triangles), close up +14 %. Fewer strands there would change the look: before/after
+  pictures for the user (`?saiyStrands=N` renders them; the game's look unchanged until the user chooses).
+- **Found by the Lag Hunt here and fixed:** at nightfall in a story level the wolf spiders' eyeshine was made and its
+  shader compiled in play — now made while loading, hidden (issue 7).
+- Checks: `same.sh` ALL SAME; `npm test` passes; build; the Lag Hunt ran end to end in the build machine's Chromium
+  (`docs/performance/lag-hunt-swiftshader-2026-11-27.txt`).
+- **Merged** into `main` as `80eaac8` (game artifact v62, the test build with the Lag Hunt); handoff 31. The golden
+  shots it could touch (the Saiy-Ant close-up, both fights) identical to `main`.
+
+
+## 2026-12-18 — Performance v8, batch 1: the graphics may change for speed (claude/performance/08-spec-performance-v8-optimize-graphics.md, CHANGE_PLAN §perf-2026-12-18)
+- **The rule now:** looks as good, runs much better (user 2026-12-18). Every change has its own switch (`render/gfx.ts`:
+  `?v8=0`, `?v8off=…`), before/after pictures, a blind review by a fresh agent, a measured gain and the user's rating
+  on the review page; a rejected change is switched off alone.
+- **Batch 1:** the Saiy-Ants' middle-distance model without the locks' strands (the user's open choice from v7, decided
+  under the new rule; 5078 → 4088 triangles, the close model unchanged; the four saiy morph hashes re-baselined);
+  depth of field at half resolution where it is wide (the fade into focus stays at full resolution after the first blind
+  review spotted it); ambient occlusion with 8 samples; the Retina upscale with 5 taps; the ground skipping layers that
+  cannot show (exact); a close-detail budget for crowds (about 60 close models per area; Retina picks detail by the
+  pixels drawn). Build machine: the arena's frame −12 %, its post effects −19 %, the ground −8.5 % on a meadow.
+- **New:** Ultra and Battery saver presets; Auto judges a 30 Hz screen (Low Power Mode) against 30 — it stepped
+  everything down before (issue 8). The bench's effect step and the Lag Hunt time each v8 change on the device.
+- Small edits in other areas' files (listed in handoff 32): `ui/menus.ts`, `ui/menu.ts` (the quality buttons),
+  `render/terrainMesh.ts` (the ground's exact skip), `render/ants/antRenderer.ts` and `saiyHair.ts`, `render/view.ts`,
+  `game/profile.ts`, `main.ts`.
+- Checks: `npm test` (1,239 checks) and the determinism check pass; `same.sh` ALL SAME against `main` (the simulation
+  worker's bundle is byte-identical); build OK; golden shots as a regression check — every difference is in the
+  out-of-focus bands (SSIM ≥ 0.995 at viewing size), the ground's skip pixel-identical. Blind reviews: round 1 spotted
+  the half-resolution depth of field where focus fades (fixed), round 2 guessed at chance (cost 0–1 of 10).
+- **Merged** into `main` as `d9e3e08` (game artifact v63, the test build); the review page for the user's ratings:
+  https://claude.ai/artifact/Wkq5duvqEPaS81vTK4atry (db collection `ratings`: V1–V7, A, D1). Handoff 32.
+- **The user approved batch 1** on the review page (2026-12-18): hair 8, depth of field 10, occlusion 10, upscale 10,
+  ground 10, crowd budget 8, presets 8, all together 8 — every v8 change stays on. The golden set's reference
+  re-rendered at the approved look (`docs/performance/golden/before/`, regression check from here on).
+
+
+## 2026-12-20 — Leafcutters bite only: no sting on the models, no threat display (branch `ants/atta-no-sting`, CHANGE_PLAN §ants-2026-12-20)
+- The user: "leafcutter ants are still seen to have stingers in gameplay, they should only have melee bite attacks and
+  normal walking animations without stingers". The sim already gave them no sting; the drawing still did: every Atta
+  model had a sting at the gaster tip, and alarmed or fighting leafcutters took the alarm pose, which lifts the body,
+  waves a raised gaster and slides the sting out.
+- **Models:** the five Atta morphs have a plain closed gaster tip (`sting: false, pore: 0`: no sting, no acidopore);
+  morph hashes re-baselined for `atta_*` only; height data unchanged.
+- **Motion:** in alarm a leafcutter opens its jaws and raises its antennae, nothing more: no alarm pose (also when the
+  sim sets it), the gaster level in alarm and 0.1 in a fight (was 0.45 / 0.35). Attacks unchanged (bites).
+- **Checks:** `tests/species.ts` "leafcutters bite only" (no sting in the morph data or the built models, no threat
+  display alarmed or fighting, the fire ant's flagging kept); golden `species_atta.png` re-rendered (20 pixels at the
+  gaster tip).
+- **Merged** into `main` as `55be85c` (fast-forward; main had not moved); game artifact v64 (built game smoke test: an
+  arena with leafcutters runs, no page errors); handoff 33.
+
 ## 2026-12-20 — Trees v2, round 4: the trunk rises on past its crotch (CHANGE_PLAN §trees-2026-11-21.3d; in review)
 The user: "some models from above still look really off, maybe just make the stump continue to go up but we can see
 above that pt and we dont need to worry abt it cos we wont go higher, just to make it look similar to a real tree.
@@ -2278,4 +2365,3 @@ near center". Branch `trees/v2-leader` off `feature/trees-v2` (fe53cef).
 - Section renamed `§38` → `§trees-2026-11-21` (main's §38 is performance v6).
 - Checks: `tools/trees-check.ts` and `tests/trees.ts` (climbs arrive on the ring, nothing inside the leader),
   determinism clean. Stills: `docs/trees/shots/v2/lab/round4_*.jpg`, `docs/trees/shots/v2/round4/`.
-

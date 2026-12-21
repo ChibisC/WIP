@@ -330,11 +330,12 @@ function check(name: string, ok: boolean, detail = ''): void {
       for (let k = 0; k < a.length; k++) if (!Object.is(a[k], b[k])) return false;
       return true;
     };
-    const maps = same(shown.sd, full.sd) && same(shown.soilData, full.soilData) && same(shown.lightData, full.lightData) && same(shown.hexData, full.hexData);
+    const differ = (['sd', 'soilData', 'lightData', 'hexData'] as const).filter((n) => !same(shown[n], full[n]));
+    const maps = differ.length === 0;
     check(
       'nest terrain: dig orders and progress no longer recompute the signed distance; the shown nest ends with the same mesh, distance and textures as a full rebuild',
       equal && maps && sdRuns <= carves,
-      `${updates} updates, ${carves} carved: the distance computed ${sdRuns} times; mesh ${equal ? 'same' : 'DIFFERS'}, maps ${maps ? 'same' : 'DIFFER'}`,
+      `${updates} updates, ${carves} carved: the distance computed ${sdRuns} times; mesh ${equal ? 'same' : 'DIFFERS'}, maps ${maps ? 'same' : `DIFFER (${differ.join(', ')})`}`,
     );
   }
 
@@ -844,6 +845,121 @@ if (columnCodegen.on) {
   const warmed = run(true);
   const again = run(false);
   check('worker warm-up: 30 ticks on a copy first leave the real world\'s 150 ticks exactly the same', plain === warmed && plain === again, `${plain} ${warmed}`);
+}
+
+// ---- performance v6 (claude/performance/06-spec-performance-v6-no-hitches-ever.md): nothing happens for the first time in play
+{
+  // the arena's roster: every caste its panel offers is in the pre-warm's list, and each has a model to build
+  const { arenaRosterCastes } = await import('../src/sim/arena');
+  const { CASTES } = await import('../src/sim/species');
+  const { MORPHS } = await import('../src/render/ants/morphs');
+  const roster = arenaRosterCastes();
+  const models = roster.filter((cs) => MORPHS[CASTES[cs].morph] || CASTES[cs].morph.startsWith('termite_'));
+  check('arena roster: every caste the panel can drop in has a model the pre-warm builds', roster.length >= 20 && models.length === roster.length, `${models.length} of ${roster.length}`);
+}
+{
+  // an instanced mesh grown in the middle of a frame keeps what was written before it (it was drawn at the origin)
+  const { keepInstances } = await import('../src/render/game/instancedPool');
+  const geo = new THREE.PlaneGeometry(1, 1);
+  const mat = new THREE.MeshBasicMaterial();
+  const a = new THREE.InstancedMesh(geo, mat, 4);
+  const m4 = new THREE.Matrix4();
+  for (let i = 0; i < 4; i++) {
+    a.setMatrixAt(i, m4.makeTranslation(i + 1, 2 * i, -i));
+    a.setColorAt(i, new THREE.Color(i / 4, 0.5, 1 - i / 4));
+  }
+  const b = new THREE.InstancedMesh(geo, mat, 8);
+  b.setColorAt(0, new THREE.Color(0, 0, 0));
+  keepInstances(a, b);
+  let same = true;
+  const p = new THREE.Matrix4();
+  const c = new THREE.Color();
+  const c2 = new THREE.Color();
+  for (let i = 0; i < 4; i++) {
+    a.getMatrixAt(i, m4);
+    b.getMatrixAt(i, p);
+    a.getColorAt(i, c);
+    b.getColorAt(i, c2);
+    if (!m4.equals(p) || !c.equals(c2)) same = false;
+  }
+  check('a grown instanced mesh keeps the instances written before it grew (matrices and colours)', same);
+}
+{
+  // the warm-up's shadow twins: one for every caster (its geometry, its instances), each with a depth material of its
+  // own — the caster's, else one kept per scene and settings (a program's key holds the scene's light counts)
+  const { shadowTwins } = await import('../src/render/prewarm');
+  const make = () => {
+    const sc = new THREE.Scene();
+    const mat = new THREE.MeshStandardMaterial();
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(), mat);
+    mesh.castShadow = true;
+    const inst = new THREE.InstancedMesh(new THREE.BoxGeometry(), mat, 3);
+    inst.castShadow = true;
+    inst.setColorAt(0, new THREE.Color(1, 0, 0));
+    const own = new THREE.Mesh(new THREE.BoxGeometry(), mat);
+    own.castShadow = true;
+    own.customDepthMaterial = new THREE.MeshDepthMaterial();
+    const off = new THREE.Mesh(new THREE.BoxGeometry(), mat);
+    sc.add(mesh, inst, own, off);
+    return { sc, mesh, inst, own };
+  };
+  const A = make();
+  const B = make();
+  const ta = shadowTwins(A.sc)!.children as THREE.Mesh[];
+  const tb = shadowTwins(B.sc)!.children as THREE.Mesh[];
+  const ok =
+    ta.length === 3 &&
+    ta[0].geometry === A.mesh.geometry &&
+    (ta[1] as THREE.InstancedMesh).instanceMatrix === A.inst.instanceMatrix &&
+    (ta[1] as THREE.InstancedMesh).instanceColor === A.inst.instanceColor &&
+    ta[2].customDepthMaterial === A.own.customDepthMaterial &&
+    ta[0].customDepthMaterial !== ta[1].customDepthMaterial &&
+    ta[0].customDepthMaterial !== tb[0].customDepthMaterial &&
+    ta[0].material === A.mesh.material;
+  check('shadow twins: every caster has one (its geometry, instances and material) with its own depth material, kept per scene', ok, `${ta.length} twins`);
+  // and again for the same scene: the same depth materials (kept, not made anew)
+  const ta2 = shadowTwins(A.sc)!.children as THREE.Mesh[];
+  check('shadow twins: warming the same scene again uses the same kept depth materials', ta2[0].customDepthMaterial === ta[0].customDepthMaterial && ta2[1].customDepthMaterial === ta[1].customDepthMaterial);
+}
+{
+  // the lag recorder: a frame over 100 ms in play is kept with what the game was doing; before play, or after the
+  // page was hidden (a tab switch), it is not
+  const { Profiler, LAG_MS } = await import('../src/core/profiler');
+  const P = new Profiler();
+  const slow = () => {
+    P.begin();
+    const t = performance.now();
+    while (performance.now() - t < LAG_MS + 15) {
+      /* the frame's work */
+    }
+    P.end();
+  };
+  slow();
+  const before = P.lag.length;
+  P.playing = true;
+  P.lagContext = () => 'surface, camera 60 mm';
+  slow();
+  const kept = P.lag.length === 1 && P.lag[0].ctx === 'surface, camera 60 mm' && P.lagCount === 1;
+  P.pageHidden();
+  slow();
+  const afterHidden = P.lag.length;
+  check('lag recorder: a frame over 100 ms in play is kept with the game\'s state; not while loading, not after the page was hidden', before === 0 && kept && afterHidden === 1, `${before} ${P.lag.length} ${afterHidden}`);
+}
+
+// ---- performance v7 (claude/performance/07-spec-performance-v7-find-and-fix-everything.md): the Lag Hunt
+{
+  const { rosterFighters, huntReportText, HUNT_SCENES } = await import('../src/dev/lagHunt');
+  const { ARENA_ROSTER_SPECIES } = await import('../src/sim/arena');
+  const { CASTES } = await import('../src/sim/species');
+  const f = rosterFighters();
+  check('lag hunt: one fighting caste of every roster species (the arena scene drops each in turn)', f.length === ARENA_ROSTER_SPECIES.length && new Set(f.map((c) => CASTES[c].species)).size === f.length, f.join(','));
+  check('lag hunt: the scenes include the Saiy-Ants in the arena and a match as them', HUNT_SCENES.some((d) => d.id === 'arena-saiy') && HUNT_SCENES.some((d) => d.id === 'match-saiy' && d.query.includes('species=aurimyrmex')));
+  const freeze = (ms: number, step: string) => ({ scene: 'arena-saiy', step, t: 10, ms, cpu: 20, causes: ['render 12 ms'], ctx: 'surface' });
+  const scene = { id: 'arena-saiy', title: 'Arena', loadMs: 9000, prewarmMs: 4000, frames: 600, secs: 100, fps: 50, avg: 20, p95: 30, worst: 900, over33: 12, over100: 2, cpuAvg: 4, parts: { render: 3 }, tickAvg: 2, tickMax: 9, msgKB: 40, keptUp: 0.98, links: 0, uploads: 3, calls: 60, tris: 800000, gpuMB: 700, ants: 600, steps: [{ label: 'zoom in', frames: 600, ms: 12000, over33: 12, over100: 2, worst: 900, ticks: 1960, wanted: 2000 }], freezes: [freeze(150, 'zoom in'), freeze(900, '300 a side')], slow: [] };
+  const text = huntReportText({ started: Date.UTC(2026, 10, 27), quality: 'high', results: [scene] });
+  const sum = text.indexOf('== SUMMARY');
+  const det = text.indexOf('== DETAILS');
+  check('lag hunt report: the summary (worst freeze first, each scene\'s rate and the simulation kept up) before the details', sum > 0 && det > sum && text.indexOf('900 ms') < text.indexOf('150 ms') && text.includes('kept up 98 %') && text.includes('50 FPS'), text.slice(0, 200));
 }
 
 console.log(`\n${failed ? `${failed} FAILED` : 'all passed'} in ${((Date.now() - t0) / 1000).toFixed(1)} s`);

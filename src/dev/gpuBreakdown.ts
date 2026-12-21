@@ -382,3 +382,63 @@ export class DrawWatch {
     this.undo.length = 0;
   }
 }
+
+/** What one performance v8 change gains on this device: the frame interval with it and with it undone (ms). */
+export interface V8Gain {
+  name: string;
+  on: number;
+  off: number;
+}
+
+/**
+ * Performance v8 (claude/performance/08-spec §1, "measured gain"): each switchable v8 change undone and redone in turn
+ * while the scene plays — with, without, with, without (0.8 s each, the first 0.25 s of each left out: a switch may
+ * resize a target) — and the frame intervals averaged. Alternating keeps the scene's own drift out of the difference.
+ * Used by the Lag Hunt's GPU scenes; the benchmark's effect step does the same on its still camera.
+ */
+export function measureV8(set: (k: string, on: boolean) => void, keys: string[], done: (g: V8Gain[]) => void): void {
+  const SEG = 800;
+  const SKIP = 250;
+  const out: V8Gain[] = [];
+  let ki = 0;
+  let seg = 0;
+  let segT = 0;
+  let last = 0;
+  const acc = { on: [0, 0], off: [0, 0] };
+  const start = (t: number) => {
+    seg = 0;
+    segT = t;
+    last = 0;
+    acc.on = [0, 0];
+    acc.off = [0, 0];
+    set(keys[ki], true);
+  };
+  const loop = (t: number) => {
+    if (ki >= keys.length) return done(out);
+    if (!segT) start(t);
+    if (t - segT >= SEG) {
+      seg++;
+      segT = t;
+      last = 0;
+      if (seg >= 4) {
+        set(keys[ki], true);
+        out.push({ name: keys[ki], on: +(acc.on[0] / Math.max(1, acc.on[1])).toFixed(1), off: +(acc.off[0] / Math.max(1, acc.off[1])).toFixed(1) });
+        ki++;
+        segT = 0;
+        requestAnimationFrame(loop);
+        return;
+      }
+      set(keys[ki], seg % 2 === 0);
+    }
+    if (t - segT > SKIP) {
+      if (last) {
+        const a = seg % 2 === 0 ? acc.on : acc.off;
+        a[0] += t - last;
+        a[1]++;
+      }
+      last = t;
+    }
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+}

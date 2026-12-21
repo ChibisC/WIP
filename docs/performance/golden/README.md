@@ -5,7 +5,8 @@ leave unchanged. `tests/browser/golden.py` renders them (`TAG=<set>`, `RESUME=1`
 `tools/golden-compare.py <before> <after> [noise]` compares two sets (SSIM ≥ 0.985 and mean difference ≤ 2 of 255)
 and writes `compare-<after>.md` and, for the shots that differ, `sheets-<after>/` (before | after | difference × 4).
 
-- `before/` — the reference: `main` at fd581b0, rendered before the performance pass merged. Committed.
+- `before/` — the reference. Performance v8 (2026-12-18): re-rendered from `main` at ad2e574 after the user approved v8's
+  graphics changes (the regression check from here on; the earlier reference was `main` at fd581b0). Committed.
 - `after/`, `before2/` (a second render of `before`'s build, the run-to-run noise) — rendered for a comparison and not
   committed (about 50 MB a set); render them again from any two builds.
 

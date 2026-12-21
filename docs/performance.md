@@ -701,6 +701,192 @@ and textures, and the distance is computed only for carves; the same with the ma
 come late and out of turn with forced rebuilds between (and a dive waits for the worker); a texture ring with rows
 named at commit always holds the data in the texture bound.
 
+## Performance v6: no freezes, ever (claude/performance/06-spec-performance-v6-no-hitches-ever.md, CHANGE_PLAN §38)
+The user's recording of the battle arena showed three kinds of freeze: 4.1 s when two fire-ant armies of 30–40 were
+dropped in; 1.2 s, 0.35 s and 0.8 s mid-fight and on zooming in, as the close models appeared; 0.55–0.72 s pauses
+after "Blue wins". The rule this round: **nothing happens for the first time during play** — every model, program,
+buffer, effect and sound a mode can show is made, compiled, uploaded and drawn once off screen while loading.
+
+### How it is measured
+- **`tests/browser/arena_spawn_probe.py`**: an empty arena, the armies dropped in through the same command the panel
+  sends, every frame recorded (main-thread time and its parts, links, compiles, uploads, notes), the camera zoomed in
+  on the fight; every program linked while recording printed with the object being drawn or shadowed then (a
+  `gl.linkProgram` hook fed by `onBeforeRender`/`onBeforeShadow`), the program's key against the nearest program
+  built while loading, and the anthills' rebuilds traced. `FIGHT=1 SPEED=8` lets a whole battle happen in a run
+  here (a SwiftShader frame is 1–5 s and moves the game 0.25 s at most at 1×); `PASSIVE=1` keeps the armies apart.
+- **`tests/browser/model_build_probe.py`** and **`model_build_profile.py`**: what building each roster model costs,
+  and a CPU profile of it.
+- **`tests/browser/hitch_hunter.py`**: plays the arena (armies of six kinds, the camera in close, the fight to its
+  end), a four-colony match (pans, zooms, a dive underground and back, 4×), the trees and a story night, and fails on
+  any shader link, any upload over 2 MB in a frame or any main-thread frame over 50 ms in play. About 25 minutes on
+  the build machine, so a documented tool rather than part of `npm test`.
+- **The lag recorder** (`core/profiler.ts lag`, `ui/lagReport.ts`): in the game, every frame over 100 ms since
+  loading, with what was in it (the hitch log's causes: compiles, uploads, the parts of the frame, notes such as a
+  model built) and what the game was doing (area, camera distance, units, speed, tick). **Menu → Graphics → Copy lag
+  report**, or the button beside the F3 overlay: a text to paste into a message. A frame after the page was hidden (a
+  tab switch, a locked screen) is not a freeze and is not kept; a long frame whose main thread was short is flagged as
+  time spent outside the page (the GPU, the browser, the system — a screen recorder).
+- **The benchmark** now reports each scene's first seconds apart (`startHitches`): the arena scene drops its armies in
+  its 3 s warm-up, and the reset before the measured stretch erased the spawn's frames. (Its armies were asked for 100
+  a kind and the arena drops 50 at most: it measured 300 units, as its title now says.)
+
+### What was found (build machine)
+1. **The spawn freeze: the models were built in the frame.** The arena's colonies are black garden ants, and the
+   pre-warm built the match's species only. The fire ants' first frame: 4811 ms of main thread — building the
+   `fire_minor` model 4553 ms, `fire_major` 230 ms. Inside a build, most of it was the detail bake (the model's
+   chitin detail texture): a new shader material for each species' recipe, so a program linked for every model —
+   the 27 roster models took 69.2 s here.
+2. **The fight and zoom freezes: a shadow program linked in play** (2.5–6.4 s frames here). The arena's anthills are
+   rebuilt when their team's ants come (the mound's size follows the colony's living count). three draws a shadow
+   caster that has no depth material of its own with one shared depth material, and picks that material's program
+   again only when the kind of object changes (instanced or not, and so on) — taking the map and side of the caster it
+   changes at. Which depth programs the loading's warm-up built therefore depended on the order things were drawn in;
+   the rebuilt mound, added last, was the first plain caster after instanced ones and needed a variant (no map) that
+   nothing had been drawn with at loading. The rebuild's compile ahead (performance v4) compiled its main programs, not
+   its shadow ones.
+3. **First uses found by reading the code** (not all seen in the arena run, all in play): a boss's wind-up and slam
+   ring made and disposed their materials each time — with the last one disposed three releases the program, so every
+   wind-up compiled its shaders again; the nasutes' glue streams, the sickle-jaws' acid jet and its fizz, the glue
+   shell over glued ants and the termites' own glue pass were made on the frame of the first squirt; the music
+   stingers and the narrator's cue were synthesized on the main thread at their first play (the victory flourish
+   44 ms, the cue 15 ms a take); the creatures', species' and titans' sounds were decoded at their first play (silent
+   the first time); an instance buffer grown in the middle of a frame (ant models, health bars, team rings, termites,
+   creature parts) dropped what the frame had written before it — those instances were drawn at the origin for a
+   frame; a story level's visiting parties and scripted arrivals of a species not in the level were built in play, one
+   model a frame; the arena panel's buttons ran outside the profiler's frame (their time showed as "outside this
+   thread").
+4. **After "Blue wins"** nothing of the game's: a whole battle at 8× to its end and 10 s after (69 deaths, the win,
+   the camera in close) had no frame over 33 ms of main thread (worst 28 ms) and no compile. It fits the user's guess
+   — the system's screen recorder; the lag recorder will say on the Mac (a long frame with a short main thread).
+
+### What changed (the same pictures, the same results)
+| what | how |
+|---|---|
+| The arena roster built while loading (`session.spawnableMorphs`, `sim/arena.ts arenaRosterCastes`) | Every caste the arena panel can drop in is built in the pre-warm and drawn by the surface's warm-up; a story level's arrivals too (every caste its scenes' `ants` name, every caste of a visiting party's species). |
+| One detail-bake material (`render/bake/detailBake.ts`) | The same program and uniforms for every recipe, so the same pixels, with one program instead of one a species: the roster's 27 builds 69.2 s → 17.6 s here. |
+| Every caster's shadow program drawn while loading (`render/prewarm.ts shadowTwins`) | The warm-up adds a twin of each caster — its geometry, instances and material — with a depth material of its own (the caster's, else one kept per scene and settings: a program's key holds the scene's light counts, and a depth material keeps the program it first got), so the warm-up's shadow pass draws every caster's own variant. A rebuilt anthill's compile ahead also compiles its shadow stand-ins. |
+| Effects made while loading (`AntRenderer.prepareFx`, `TermiteLayer.prepareFx`, `CombatFx`) | The glue and acid effects when a conehead or sickle-jaw can be in the match; the wind-ups' still parts share kept materials and hidden keepers hold the programs; the warm-up draws instanced geometry with no instances (one instance). |
+| Instance buffers keep their frame (`instancedPool.keepInstances`, the ant buckets' `alloc`, termites' `keepFrom`, creature pools) | A grown buffer starts with what the old one held. |
+| Sounds (`audio/bank.ts`) | The stingers and the cue made in the pre-warm; every non-streamed sound decoded in the background after the first click (about 30 MB decoded in all). |
+| The lag recorder, the benchmark's first seconds, UI buttons timed (`ui/dom.ts button`) | As above. |
+
+### Measured (build machine, SwiftShader)
+| | before | after |
+|---|---|---|
+| The spawn frame (2 × 45 fire ants) | 4811 ms main thread (two models built in it) | 37 ms |
+| The arena roster's 27 model builds | 69.2 s | 17.6 s (now in loading) |
+| Programs linked in play: the spawn, the zoom in, the anthills rebuilt | 1 (a 2.5–6.4 s frame) | 0 |
+| A whole battle at 8× (69 deaths, the win, 10 s after), frames over 33 ms of main thread | — | 0 (worst 28 ms), no link, no compile |
+| The hitch hunter (`hitch_hunter.py`, every scene) | — | passes: no link, no upload over 2 MB, no main-thread frame over 50 ms (the arena 45 frames, worst 37 ms) |
+
+The hitch hunter's match, trees and story scenes are thin on the build machine: SwiftShader draws the four-colony
+world about once every 13 s, so each saw 3–5 frames (each action still lands in one). The Mac's lag recorder is the
+real check there.
+
+Checks: the golden set's shots the change could touch (every species' close-up, the arena fights, a map close-up;
+`golden/compare-v6after.md`): 13 of 13 match `main`, 12 pixel for pixel — the fight differs in 184 pixels where
+ants' antennae wave, less than `main` against itself (3598); `tools/perf/same.sh` ALL SAME (the stress scenes' hashes
+against `main`); `npm test` with new checks in
+`tests/performance.ts` (the roster has a model for every caste; a grown instanced mesh keeps its instances; shadow
+twins for every caster with kept depth materials per scene; the lag recorder keeps a frame over 100 ms in play only).
+
+## Performance v7: find every lag on the user's own devices (claude/performance/07-spec-performance-v7-find-and-fix-everything.md, CHANGE_PLAN §39)
+The user (2026-11-27): "the game still lags, does it try to run math simulations behind the scenes before they
+actually happen perhaps? can you make them run in real time … especially with the species saiyants".
+
+**Does the game simulate ahead?** No. The simulation runs in its worker one 1/20 s tick at a time as real time passes:
+the loop adds real time × the game speed and asks for whole ticks (`core/loop.ts`), the host sends them to the worker
+in batches of at most 24 (fewer when ticks are slow, `game/simHost.ts workerBatchCap`), and the picture is drawn a
+little *behind* the newest tick — about one tick plus the arrival jitter — so the units move smoothly between the
+worker's frames (`game/playout.ts`). The only run on a copy is the worker's warm-up while loading (`worker/warmUp.ts`:
+up to 40 ticks on a throw-away copy so the JavaScript engine compiles the simulation before play; discarded). When a
+tick takes longer than 50 ms the game falls behind real time and the picture comes in bunches; the Lag Hunt reports,
+for each scene and step, how much of real time the simulation kept up with.
+
+### The Lag Hunt
+Menu → Graphics → **Run Lag Hunt** (also on the start menu's Graphics row, and `?lagHunt=1`; `&lhonly=arena-saiy,…`
+for some scenes). One page load a scene (`dev/lagHunt.ts HUNT_SCENES`), the game playing itself:
+- `arena-saiy`: Saiy-Ants (soldiers, workers, Blasters) against fire ants, 10, 50, 100 and 300 a side, each fight
+  watched from 220–450 mm and close up (35–90 mm, turning), then 4×;
+- `arena-roster`: every roster species in turn, 30 a side, near and far, then wolf spiders and ground beetles;
+- `match-saiy`: a four-colony match on Meadow Pond as the Saiy-Ants: the entrance, close to the ants, across the map,
+  down into the nest, every area, back up, 2×, 4×, 8×, into the nest and out again;
+- `trees`: up into the canopy and down, twice; `story`: The Long Nights' last dusk at 1× and 4×; `bigfight`: four
+  colonies of 200 with 100 creatures and two titans, near, turning, 4×, far.
+Every frame is recorded with its step (the first seconds after loading are a step of their own), the hitch log's
+causes for frames over 33 ms (compiles and links — a program linked in play is named —, uploads, the frame's parts,
+notes) and what was on screen (the area, the camera, the ants drawn by detail level, the speed); the simulation's
+tick time and the share of real time it kept up with. The report puts the summary first (the worst freezes across the
+run with their scene, step and cause; each scene's frame rate, frames over 33 ms and freezes over 100 ms), then each
+scene's steps, freezes, slowest frames and — for the arena, the match, the trees and the big fight — the GPU
+breakdown at its end (every pass, then every draw, waited for: Safari has no GPU timers). Copy and Download (a text
+file). `tests/browser/lag_hunt_run.py` runs it in the build machine's Chromium (WebKit could not be installed here: its
+download is blocked).
+
+### Saiy-Ants (measured first)
+- **The simulation is not it.** `tools/perf/arenaStress.ts` runs the arena's fights by species (the arena's own world
+  and spawn, every tick timed). At 50 and 100 a side every fight's tick averages under 1 ms (worst 10 ms); at 300 a side
+  Saiy-Ant soldiers against fire majors average 4.4 ms (p95 9.9, worst 26) — the heaviest, against 3.0 ms for fire
+  ants against fire ants — well inside the 50 ms a tick. Most of it is the arena's guard line and approach
+  (`holdGuardLine`, `approachSurface`, `nearestWalkable`), not anything of the Saiy-Ants'.
+- **The drawing is.** `tests/browser/species_cost_probe.py` (`GPU=1`) drops 60 of one caste at the same place, holds
+  them still and waits for every draw: at 120 mm, where every ant is drawn with the middle-distance model, a Saiy-Ant
+  worker costs 20.2 ms to draw here against 12.4 for a fire major of the same length, 12.3 for a garden-ant soldier
+  and 14.2 for a leafcutter media (8 mm, bigger); a Saiy-Ant soldier (9 mm) 30.2; Blasters 21.3; the shadow pass
+  likewise (+50 %). Close up the difference is small (+14 %). The middle-distance model's six hair locks are 1.9k of
+  its 5.1k triangles (other species' whole models 3.2–3.7k), their three strands a lock 1.1k, mostly thinner than a
+  pixel at that size (`docs/performance/species-cost-2026-11-27.txt`).
+- **The choice for the user** (a change to the picture, however small): the middle-distance model's strands — 3 a
+  lock (now), 1, or none, the locks themselves kept; the close-up model is not changed. 44 Saiy-Ants at that distance
+  drew in 1104 / 1005 / 886 ms here (−9 % / −20 %; shadows 492 / 458 / 437 ms), which takes a Saiy-Ant from ~1.6× an
+  ordinary ant to ~1.3×. At the size they are drawn the strands are hard to see (`docs/performance/saiy-hair/lab.jpg`,
+  `in-game.jpg`; `?saiyStrands=N` renders any choice; `tests/browser/saiy_hair_compare.py`).
+- **The Lag Hunt on the build machine** (`docs/performance/lag-hunt-swiftshader-2026-11-27.txt`; every scene ran to its
+  end; its times are SwiftShader's, a frame every few seconds, so only its causes count): no shader link in play but one
+  — at nightfall in the story scene, the wolf spiders' eyeshine (a `PointsMaterial` made the first time it was dark)
+  — now made in the pre-warm, hidden (issue 7).
+
+
+## Performance v8: the graphics may change for speed, tastefully (claude/performance/08-spec-performance-v8-optimize-graphics.md, CHANGE_PLAN §perf-2026-12-18)
+The user lifted the pixel-identical rule (2026-12-18): changes to the picture are allowed when they are hard to notice
+and clearly worth the speed. Each change has before/after pictures, a blind review by a fresh agent, a measured gain,
+and the user's rating on the review page; each has its own switch (`render/gfx.ts`: `?v8=0`, `?v8off=…`,
+`?v8=0&v8on=…`), so the benchmark's effect step ("v8 undone: …") and the Lag Hunt (each change undone and redone in
+turn, `dev/gpuBreakdown.ts measureV8`) time it on the user's own device, and a rejected change is switched off alone.
+
+### Batch 1
+| change | what | measured (build machine, SwiftShader: shares, not a device's ms) | picture |
+|---|---|---|---|
+| `saiyHair` | the Saiy-Ants' middle-distance model without the locks' strands (locks, cap, roots kept; close model unchanged) | 5078 → 4088 triangles; 44 Saiy-Ants 1104 → 886 ms (v7) | the v7 comparison sheets; blind review: no difference seen |
+| `dofHalf` | depth of field gathered at half resolution past 3 px of blur; the fade into focus (0.6–3 px) a 12-tap gather at full resolution | the arena: 108 → 67 ms (−38 %; round 1, all at half resolution: −63 %); at the Mac's size it was 13 % of the frame | round 1: SSIM 0.990–0.993 at viewing size, the blind reviewer told it apart by half-resolution traits where focus fades (cost 1–3/10); round 2 (fade zone at full resolution): 0.998–0.999 |
+| `aoLite` | ambient occlusion 8 samples instead of 12; the occlusion carries its linear depth (half floats) for the blur | 51 → 46 ms | largest difference 4/255; blind review: no difference seen |
+| `upscaleLite` | the Retina upscale's Catmull-Rom with 5 taps (the corners' ~2 % weights dropped) | 113 → 88 ms | largest difference 4/255 |
+| `groundSkip` | the ground does not sample a layer whose best possible score is below the blend band | Meadow Pond's match view, alternated: scene 1644/1658 → 1492/1528 ms (−8.5 %) | exact: 0 pixels differ |
+| `crowdLod` | Retina picks the ants' detail by the pixels drawn (1.5×); about 60 close models per area, the threshold rising in a crowd (an ant over 175 px always keeps it) | the arena at the Mac's size: close models 26 → 3 on screen, scene 3258 → 3044 ms | SSIM 0.9995 (Retina crop) |
+
+All together (round 2), the arena fight (735 × 405 at 2×): frame 1645 → 1442 ms (−12 %), the post effects (occlusion, depth of field, bloom, the last pass) 368 → 298 ms (−19 %).
+The scene pass varies ±5 % between runs (the fight moves on): the post passes and the ABAB ground runs are the clean
+numbers. Pictures: 14 golden shots before/after at DPR 1 (SSIM at viewing size ≥ 0.989 in round 1, ≥ 0.995 in round 2), the Retina fight and
+match, each change alone on the shot that shows it best (`tests/browser/v8_gain.py`, `tests/browser/golden.py` with
+`EXTRA=&v8=0`).
+
+**Blind reviews** (a fresh agent, pairs in random order, not told what changed): round 1 told every depth-of-field
+pair apart (75 %: 2 × 2 traces and grain where focus fades; cost 1–3 of 10) and could not tell the occlusion and hair
+pairs; round 2, after the fade zone went back to full resolution: no blockiness found, guesses at 50–60 % (chance),
+cost 0–1 — "a slightly softer already-blurred band, which a player would not notice".
+
+**The user's ratings** (the review page, 2026-12-18): Saiy-Ant hair 8, depth of field 10, ambient occlusion 10,
+upscale 10, the ground's skip 10, the crowd budget 8, the presets 8, everything together 8 — **approved**, no change
+asked for. The golden set's reference (`docs/performance/golden/before/`) re-rendered at the approved look.
+
+### New systems, batch 1
+- **Presets:** Auto (default), **Battery saver** (30 frames a second, Auto held at Medium or lower), Low, Medium, High,
+  **Ultra** (High at full cost: the effects at 2× on Retina, the full depth of field / occlusion / close models).
+- **Auto at 30 Hz** (issue 8): a display held to 30 Hz (Safari in Low Power Mode) is judged against 30, not 60 — it used
+  to step the resolution and the preset all the way down for nothing.
+- **Measuring on the device:** the bench's effect step undoes each v8 change in turn; the Lag Hunt's GPU scenes do the
+  same while playing (with, without, with, without; 0.8 s each).
+
 ## Trees v2: real trees in tiers (claude/trees/02-spec-trees-look-and-tiers.md, CHANGE_PLAN §trees-2026-11-21)
 The canopy went from flat painted branch bands to round wood, baked bark, instanced leaves and 2–4 tiers. The spec
 asks for the trees scene benched before and after, within v5's targets, and nothing drawn when the layer is off or

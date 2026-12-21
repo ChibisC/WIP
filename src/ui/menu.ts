@@ -4,7 +4,8 @@ import type { MapId } from '../maps/types';
 import { MAPS, PLAYABLE_MAPS } from '../maps';
 import { mapPreview } from './mapPreview';
 import { MapStyle } from '../world/terrain';
-import { Quality } from '../render/view';
+import type { QualityChoice } from '../game/profile';
+import { QUALITY_CHOICES, qualityLabel, qualityTip, startQuality } from '../game/autoQuality';
 import { MISSIONS } from '../sim/missions';
 
 type MissionId = keyof typeof MISSIONS;
@@ -42,7 +43,7 @@ export interface MenuChoice {
   /** AI colonies' level (CHANGE_PLAN §23): 0 Easy, 1 Normal (default), 2 Hard, 3 Brutal */
   aiLevel?: number;
   /** 'auto' follows the frame rate, starting from high */
-  quality: Quality | 'auto';
+  quality: QualityChoice;
   /** battle arena: 2–4 teams */
   teams?: number;
   /** story mode: the level, difficulty and loadout chosen on the island map (with mode 'story'; none opens the map) */
@@ -126,7 +127,7 @@ export function showMenu(parent: HTMLElement, done: (c: MenuChoice) => void): vo
       ? `<p class="dim">${md.blurb} ${(md.width / 1000).toFixed(1)} × ${(md.depth / 1000).toFixed(1)} m, ten colony sites.</p>` +
         (md.floods.length ? `<div class="opt-row"><span class="dim">Floods:</span><button class="chip ${!choice.floods ? 'on' : ''}" data-floods="0">Off</button><button class="chip ${choice.floods ? 'on' : ''}" data-floods="1">On: storms flood the low ground now and then</button></div>` : '')
       : '';
-    const q = (['auto', 'low', 'medium', 'high'] as Array<Quality | 'auto'>).map((id) => `<button class="chip ${choice.quality === id ? 'on' : ''}" data-q="${id}">${id[0].toUpperCase() + id.slice(1)}</button>`).join('');
+    const q = QUALITY_CHOICES.map((id) => `<button class="chip ${choice.quality === id ? 'on' : ''}" data-q="${id}" title="${qualityTip(id)}">${qualityLabel(id)}</button>`).join('');
     const modes: Array<[GameMode, string, string]> = [
       ['story', 'Story', 'The Termants campaign: a castaway queen and the island’s species'],
       ['mission', 'Missions', 'Story missions with a narrator and a boss at the end'],
@@ -164,7 +165,7 @@ export function showMenu(parent: HTMLElement, done: (c: MenuChoice) => void): vo
       <p class="tag">Single-player</p>
       ${modeRow}
       ${body}
-      ${choice.mode === 'story' ? '' : `<h2>Graphics</h2><div class="opt-row">${q}</div>`}
+      ${choice.mode === 'story' ? '' : `<h2>Graphics</h2><div class="opt-row">${q}<button class="chip" data-lh="1" data-tip="<b>Run Lag Hunt</b>The game plays itself for about 12 minutes — the arena with Saiy-Ants and every species, a match, the trees, a story night, the big fight — and records every frame. Then a report to copy or download and send back.">Run Lag Hunt</button></div>`}
       <button class="go" ${choice.mode === 'skirmish' && !choice.ais.length ? 'disabled title="Add at least one AI colony"' : ''}>${go}</button>
     </div>`;
     // map thumbnails, drawn once from the map data
@@ -226,7 +227,12 @@ export function showMenu(parent: HTMLElement, done: (c: MenuChoice) => void): vo
     else if (d.titans) choice.titanRaids = d.titans === '1';
     else if (d.trees) choice.trees = d.trees === '1';
     else if (d.ailevel) choice.aiLevel = Number(d.ailevel);
-    else if (d.q) choice.quality = d.q as Quality | 'auto';
+    else if (d.q) choice.quality = d.q as QualityChoice;
+    else if (d.lh) {
+      // (performance v7: the self-running stress test, dev/lagHunt.ts)
+      location.href = `${location.pathname}?lagHunt=1&q=${startQuality(choice.quality, 'high')}`;
+      return;
+    }
     else if (t.classList.contains('go')) {
       if (t.disabled) return;
       root.remove();

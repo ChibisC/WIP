@@ -38,7 +38,7 @@
   comb. The fungus (gongylidia swellings) feeds larvae and queen.
   → Species economy: leaves → fungus garden → food.
 - Refuse is dumped in separate chambers tended by old workers.
-- Defence: majors bite; workers have a weak sting (not used in fights).
+- Defence: majors bite; the workers' sting is vestigial and never used in fights.
 
 ## Facts for info cards
 - Leafcutters farmed fungus long before humans farmed anything — for about 50 million years.
@@ -102,3 +102,10 @@ minim .92, media 1.0, soldier .94, major .86, queen .64 of L (were 1.05 / 1.2 / 
 in under the body (`legs.splay` .8). Real medias' legs are longer; this is the game's look.
 
 **Abilities** (DESIGN §3.11b): no sting; the major's automatic taunt (EotU).
+
+**Bites only, no sting on the model** (user 2026-12-20: "leafcutter ants are still seen to have stingers in gameplay,
+they should only have melee bite attacks and normal walking animations without stingers"): every caste's gaster ends
+in a plain closed tip (`morphs.ts` `sting: false, pore: 0`: no sting piece, no formicine acidopore). Alarmed or
+fighting, a leafcutter opens its jaws and raises its antennae but has no threat display: no alarm pose (it lifted the
+body, waved a raised gaster and slid a sting out), the gaster level (`game/antViews.ts`). Attacks stay the bites of
+`antMotion.ts attackPlan` (major: crush, clamp; Media: lunge, head swing; Worker and Minim: clamp, lunge).

@@ -9,6 +9,7 @@ import { RAMP_SIDE, nearestOnPath } from '../world/layers';
 import { inShape } from '../world/mapShapes';
 import { buildBankSculpt } from './ground/bankSculpt';
 import { setMapMood } from './mapBiomes';
+import { V8 } from './gfx';
 
 /** Size of one legacy texture tile in mm (the uv the tangent frame follows). */
 const TILE = 70;
@@ -105,6 +106,8 @@ export class TerrainMesh {
     uDampMoss: { value: 1 },
     uBand: { value: new THREE.Vector2(0.05, 0.22) },
     uFaceDefault: { value: GL.BANK_SOIL as number },
+    /** performance v8 (render/gfx.ts groundSkip): layers that cannot show at a pixel are not sampled there */
+    uSkip: { value: 1 },
   };
   /** wetness left in each flood zone after it drains (0..1) and when it was last flooded (s, performance clock) */
   private zoneWet = [0, 0, 0, 0];
@@ -210,6 +213,7 @@ export class TerrainMesh {
     this.stormWet = flooding || this.raining ? Math.min(0.55, this.stormWet + dt * 0.1) : Math.max(floor, this.stormWet - dt / 240);
     this.groundUniforms.uZoneWet.value.set(this.zoneWet[0], this.zoneWet[1], this.zoneWet[2], this.zoneWet[3]);
     this.groundUniforms.uStormWet.value = this.stormWet;
+    this.groundUniforms.uSkip.value = V8.groundSkip ? 1 : 0;
   }
 
   /** Bring the mesh up to the terrain (heights, water); true when it did work this call. */
@@ -711,7 +715,7 @@ varying vec4 vCover; varying vec4 vG1; varying vec4 vG2; varying vec3 vNW;
 uniform sampler2DArray tGA, tGN;
 uniform sampler2D tNoise, uPhero, uDesign;
 uniform vec4 uChan; uniform float uInvTile[${GL_COUNT}]; uniform float uRelief[${GL_COUNT}]; uniform float uStoch[${GL_COUNT}];
-uniform vec4 uZoneWet; uniform float uStormWet, uDew, uDetailFade, uReadable, uDampMoss; uniform vec2 uBand; uniform float uFaceDefault;
+uniform vec4 uZoneWet; uniform float uStormWet, uDew, uDetailFade, uReadable, uDampMoss; uniform vec2 uBand; uniform float uFaceDefault; uniform float uSkip;
 uniform float uPheroOn; uniform vec3 uPheroColor; uniform vec2 uMapSize;
 
 struct GS { vec3 alb; float rough; vec3 nW; vec3 glint; float sunVis; float wet; };
@@ -819,9 +823,12 @@ GS groundShade() {
   // comes and goes smoothly instead of at a line along the mesh's triangles (user 2026-11-02 "i see a cutoff")
   float ra = smoothstep(0.02, 0.12, wa), rb = smoothstep(0.02, 0.12, wb), rc = smoothstep(0.02, 0.12, wc);
   float sa = -1.0, sb = -1.0, sc_ = -1.0;
+  // (performance v8, groundSkip: a layer's score is at most its weight + 0.55 × its ramp — a height is 0..1 — and a
+  // layer scoring at or below best − 0.28 gets no share and does not change the best; so one whose highest possible
+  // score is that low is not sampled at all: the same pixels, six texture taps fewer for each layer left out)
   if (la >= 0.0) { float it = uInvTile[int(la)]; A = gLayer(la, P.xz * it, dPx.xz * it, dPy.xz * it, true); sa = wa + A.h * 0.55 * ra; }
-  if (lb >= 0.0) { float it = uInvTile[int(lb)]; B = gLayer(lb, P.xz * it, dPx.xz * it, dPy.xz * it, true); sb = wb + B.h * 0.55 * rb; }
-  if (lc >= 0.0) { float it = uInvTile[int(lc)]; C = gLayer(lc, P.xz * it, dPx.xz * it, dPy.xz * it, true); sc_ = wc + C.h * 0.55 * rc; }
+  if (lb >= 0.0 && (uSkip < 0.5 || wb + 0.55 * rb > sa - 0.28)) { float it = uInvTile[int(lb)]; B = gLayer(lb, P.xz * it, dPx.xz * it, dPy.xz * it, true); sb = wb + B.h * 0.55 * rb; }
+  if (lc >= 0.0 && (uSkip < 0.5 || wc + 0.55 * rc > max(sa, sb) - 0.28)) { float it = uInvTile[int(lc)]; C = gLayer(lc, P.xz * it, dPx.xz * it, dPy.xz * it, true); sc_ = wc + C.h * 0.55 * rc; }
   float best = max(sa, max(sb, sc_));
   float ka = sa < 0.0 ? 0.0 : max(sa - (best - 0.28), 0.0) * ra;
   float kb = sb < 0.0 ? 0.0 : max(sb - (best - 0.28), 0.0) * rb;

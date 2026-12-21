@@ -108,7 +108,8 @@ export interface AntMorph {
     /** army-ant queen (user photos 2026-10-31): `n` overlapping tergites over a long cylinder, each dark with its
      * front `front` (fraction of the plate) in `color2`, the very tip in `color2` too */
     tergites?: { n: number; front: number };
-    /** formicines: the acidopore's hair ring this much bigger (a sprayer's nozzle shows; default 1) */
+    /** formicines: the acidopore's hair ring this much bigger (a sprayer's nozzle shows; default 1). 0 with `sting: false`:
+     *  a plain closed tip, no sting and no acidopore (the leafcutters: their sting is vestigial and never shows) */
     pore?: number;
     /** dark gut contents showing through a pale abdomen (Termants): colour */
     gut?: number;
@@ -338,6 +339,8 @@ const attaLook = {
 // short, curved, golden hairs over everything (hooked at the tip in life: too small to model)
 // (review round 3: a dense coat of short golden hairs, not a few pins)
 const attaSetae = { color: 0xb88a50, head: 130, meso: 120, gaster: 160, len: [0.01, 0.035] as [number, number] };
+// (user 2026-12-20: "leafcutter ants are still seen to have stingers in gameplay, they should only have melee bite
+// attacks and normal walking animations without stingers") every caste: `sting: false, pore: 0`, a plain gaster tip
 
 const attaMedia: AntMorph = {
   key: 'atta_media',
@@ -354,7 +357,7 @@ const attaMedia: AntMorph = {
   meso: { len: 0.3, width: 0.13, height: 0.14, spines: { pro: 0.075, meso: 0.05, meso2: 0.025, prop: 0.06 } },
   waist: { nodes: 2, len: 0.1, nodeH: 0.08 },
   // (review round 2: a small gaster for the body, not a big round ball)
-  gaster: { len: 0.22, width: 0.17, height: 0.14, sting: true },
+  gaster: { len: 0.22, width: 0.17, height: 0.14, sting: false, pore: 0 },
   legs: { hind: 1.0, thick: 0.0125, splay: 0.8 },
   look: attaLook,
   hair: 0.2,
@@ -374,7 +377,7 @@ const attaMinim: AntMorph = {
   eyes: { size: 0.16, pos: 0.72, height: 0.1, ocelli: false },
   mandible: { type: 'triangular', len: 0.33, teeth: 8, width: 0.55, spec: ATTA_MINIM_JAW, open: 0.7 },
   meso: { len: 0.3, width: 0.13, height: 0.14, spines: { pro: 0.035, meso: 0.028, prop: 0.035 } },
-  gaster: { len: 0.3, width: 0.21, height: 0.17, sting: true },
+  gaster: { len: 0.3, width: 0.21, height: 0.17, sting: false, pore: 0 },
   legs: { hind: 0.92, thick: 0.0175, splay: 0.8 },
   // paler, orange-tan
   look: { ...attaLook, head: L(0xb06a38, 0.62, 0.06, 0.12, 0x9a5a2c), meso: L(0xb06a38, 0.66, 0.05, 0.12), waist: L(0xa86234, 0.66, 0.05, 0.1), gaster: L(0x9e5a30, 0.58, 0.1, 0.18), legs: L(0xb8743e, 0.6, 0.06, 0.1, 0xc2804a), antenna: L(0xb8743e, 0.62, 0.05, 0.08) },
@@ -393,7 +396,7 @@ const attaSoldier: AntMorph = {
   antenna: { segments: 11, scape: 0.8, funiculus: 1.25, club: 0, thick: 0.0085 },
   mandible: { type: 'massive', len: 0.38, teeth: 8, width: 0.68, spec: ATTA_SOLDIER_JAW, open: 0.6 },
   meso: { len: 0.28, width: 0.12, height: 0.14, spines: { pro: 0.06, meso: 0.04, meso2: 0.02, prop: 0.05 } },
-  gaster: { len: 0.25, width: 0.18, height: 0.15, sting: true },
+  gaster: { len: 0.25, width: 0.18, height: 0.15, sting: false, pore: 0 },
   legs: { hind: 0.94, thick: 0.015, splay: 0.8 },
   // (user 2026-11-01: this caste is now the Media — "make soldier (now media) color a slightly lighter at least than
   // the major": the castes darken with size — minim, worker, Media, major)
@@ -414,7 +417,7 @@ const attaMajor: AntMorph = {
   mandible: { type: 'massive', len: 0.36, teeth: 8, width: 0.75, spec: ATTA_MAJOR_JAW, open: 0.55 },
   meso: { len: 0.25, width: 0.11, height: 0.12, spines: { pro: 0.055, meso: 0.04, meso2: 0.018, prop: 0.045 } },
   waist: { nodes: 2, len: 0.08, nodeH: 0.07 },
-  gaster: { len: 0.22, width: 0.16, height: 0.13, sting: true },
+  gaster: { len: 0.22, width: 0.16, height: 0.13, sting: false, pore: 0 },
   legs: { hind: 0.86, thick: 0.0135, splay: 0.8 },
   // the head deep chestnut, shining; the frontal woolly tufts as a dense patch of longer red hairs on the head
   // (review round 1: mirror-glossy read as chocolate — a satin shine over the smooth cuticle)
@@ -444,7 +447,7 @@ const attaQueen: AntMorph = {
   waist: { nodes: 2, len: 0.06, nodeH: 0.06 },
   // (review round 1: huge and rounded, not a sausage)
   // (review round 3: globular, nearly as tall as long)
-  gaster: { len: 0.4, width: 0.36, height: 0.34, sting: true },
+  gaster: { len: 0.4, width: 0.36, height: 0.34, sting: false, pore: 0 },
   legs: { hind: 0.64, thick: 0.0115, splay: 0.8 },
   // dark chestnut, golden hairs, a satin gaster (Naskrecki's queen; the caste series)
   look: { ...attaLook, head: L(0x5a2a16, 0.55, 0.12, 0.14, 0x48200f), meso: L(0x5e2c18, 0.52, 0.14, 0.14), waist: L(0x5a2a16, 0.55, 0.1, 0.12), gaster: L(0x52261a, 0.42, 0.22, 0.3, 0x3e1c10), legs: L(0x6a3018, 0.56, 0.08, 0.1, 0x7a3a1e) },

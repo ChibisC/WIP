@@ -24,6 +24,7 @@ import { creatureDemo } from './dev/creatureDemo';
 import { runDeterminism } from './dev/determinism';
 import { runStressPage } from './dev/stressPage';
 import { runBenchScene, startBench } from './dev/bench';
+import { runLagHuntScene, startLagHunt } from './dev/lagHunt';
 import { decodeReplay } from './game/replay';
 import { SaveSlot, decodeSave, deleteSave, getSave } from './game/saves';
 import { settings, updateSettings } from './game/profile';
@@ -48,6 +49,7 @@ import { actorIndex, storyOf } from './sim/story/state';
 import { campaign } from './game/campaign';
 import { makeAnt } from './sim/factory';
 import { SURFACE, TREES } from './sim/types';
+import { startQuality } from './game/autoQuality';
 
 installTouchGuards();
 fitMenus();
@@ -58,7 +60,7 @@ const canvas = document.getElementById('view') as HTMLCanvasElement;
 const scene = q.get('scene');
 // the display's rate while the page is still idle (the menu; performance v5: Low Power Mode holds Safari to 30 Hz) —
 // not on the benchmark's scene pages (they load at once; the start screen measured it) nor the screenshot harness
-if (!q.get('shot') && !q.get('bscene')) void probeDisplay();
+if (!q.get('shot') && !q.get('bscene') && !q.get('lhscene')) void probeDisplay();
 if (scene === 'antlab') runAntLab(canvas, q);
 else if (scene === 'swarm') runSwarmTest(canvas, q);
 else if (scene === 'crlab') runCreatureLab(canvas, q);
@@ -68,6 +70,7 @@ else if (scene === 'sounds' && q.get('render')) void renderScenario(q.get('rende
 else if (scene === 'sounds') runSoundBoard(document.getElementById('ui')!);
 else if (scene === 'determinism') runDeterminismPage(q);
 else if (q.get('bench') && !q.get('bscene')) startBench(document.getElementById('ui')!, q);
+else if (q.get('lagHunt') && !q.get('lhscene')) startLagHunt(document.getElementById('ui')!, q);
 else if (q.get('stress')) void runStressPage(canvas, document.getElementById('ui')!, q);
 else startGame();
 
@@ -183,10 +186,10 @@ function startGame(): void {
         ...(c.map && !mission ? { map: c.map, siteSet: q.get('sites') ? Number(q.get('sites')) : undefined } : {}),
       };
       if (!q.get('play')) updateSettings({ quality: c.quality });
-      const s = new GameSession(canvas, setup, c.quality === 'auto' ? AUTO_START : c.quality);
+      const s = new GameSession(canvas, setup, startQuality(c.quality, AUTO_START));
       await prewarm(s, load);
       s.build = BUILD_ID;
-      s.autoQuality.enabled = c.quality === 'auto';
+      s.autoQuality.choose(c.quality);
       if (q.get('reveal')) s.revealAreas = true;
       if (q.get('nocine')) s.noShots = true;
       // ?delay=N: give single-player an input delay of N ticks, to try the multiplayer pending feedback
@@ -275,6 +278,7 @@ function startGame(): void {
       }
       s.start();
       if (q.get('bscene')) runBenchScene(s, q);
+      if (q.get('lhscene')) runLagHuntScene(s, q);
       setTimeout(() => ((window as unknown as { __ready: boolean }).__ready = true), 800);
     }, 30);
   };
@@ -297,10 +301,10 @@ function startGame(): void {
       arena: true,
     };
     if (!q.get('play')) updateSettings({ quality: c.quality });
-    const s = new GameSession(canvas, setup, c.quality === 'auto' ? AUTO_START : c.quality);
+    const s = new GameSession(canvas, setup, startQuality(c.quality, AUTO_START));
     await prewarm(s, load);
     s.build = BUILD_ID;
-    s.autoQuality.enabled = c.quality === 'auto';
+    s.autoQuality.choose(c.quality);
     (window as unknown as { __session: GameSession }).__session = s;
     if (!q.get('noui')) {
       (window as unknown as { __ui: GameUI }).__ui = new GameUI(s, ui);
@@ -325,6 +329,7 @@ function startGame(): void {
     }
     s.start();
     if (q.get('bscene')) runBenchScene(s, q);
+    if (q.get('lhscene')) runLagHuntScene(s, q);
     setTimeout(() => ((window as unknown as { __ready: boolean }).__ready = true), 800);
   };
   if (q.get('play')) {
@@ -374,7 +379,7 @@ function startGame(): void {
       const qc = settings().quality;
       let s: GameSession;
       try {
-        s = new GameSession(canvas, { snapshot: snap.snapshot }, qc === 'auto' ? AUTO_START : qc, snap.header.local);
+        s = new GameSession(canvas, { snapshot: snap.snapshot }, startQuality(qc, AUTO_START), snap.header.local);
       } catch (e) {
         wait.remove();
         title();
@@ -382,7 +387,7 @@ function startGame(): void {
       }
       await prewarm(s, wait);
       s.build = BUILD_ID;
-      s.autoQuality.enabled = qc === 'auto';
+      s.autoQuality.choose(qc);
       (window as unknown as { __session: GameSession }).__session = s;
       (window as unknown as { __ui: GameUI }).__ui = new GameUI(s, ui);
       new DebugOverlay(s, ui);

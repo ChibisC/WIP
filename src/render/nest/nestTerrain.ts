@@ -281,6 +281,8 @@ export class NestTerrain {
     return true;
   }
 
+  /** the grid version the soil and designation textures were last brought up to (performance v8) */
+  private mapsVersion = -1;
   /** the soil revision (render/nest/soilRev.ts) the signed distance, and then the light map, were made from */
   private shapeRev = -1;
   private lightRev = -2;
@@ -591,7 +593,9 @@ export class NestTerrain {
   update(force = false, budgetMs = Infinity): void {
     const g = this.grid;
     const res = this.asyncResult;
-    if (!force && g.dirty.size === 0 && !res) return;
+    // (performance v8: also when the grid moved on since its textures were last brought up to date — a dig order or dig
+    // progress that came while a batch of chunks was open was otherwise left undrawn until the next change)
+    if (!force && g.dirty.size === 0 && !res && this.mapsVersion === g.version) return;
     const t0 = performance.now();
     const n = g.dirty.size;
     const sliced = budgetMs !== Infinity;
@@ -623,7 +627,8 @@ export class NestTerrain {
         }
       }
     }
-    if (!sliced || this.mapsStale || !this.batchOpen) {
+    if (!sliced || this.mapsStale || !this.batchOpen || this.mapsVersion !== g.version) {
+      this.mapsVersion = g.version;
       const light = this.updateMaps(force);
       this.mapsStale = false;
       this.batchOpen = true;
