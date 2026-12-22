@@ -8,6 +8,7 @@ import type { CanopyData } from '../../sim/trees';
 import { TREES as T } from '../../sim/balance';
 import type { World } from '../../sim/world';
 import { AS, TREES } from '../../sim/types';
+import { leaderShape } from './leader';
 import { buildWood, canopyCover, floorDrop, woodMaterial } from './woodMesh';
 import { buildFoliage, FoliageBuild, HAS_BIG, leafMaterials } from './foliage';
 import type { TreeMaps } from './barkBake';
@@ -47,8 +48,7 @@ export class CanopyTerrain implements AreaTerrain {
   readonly sites: THREE.Group = new THREE.Group();
   readonly wood: THREE.Group;
   readonly woodMat: THREE.MeshStandardMaterial;
-  /** the leaders' bark: see-through where one hides the view's centre (woodMesh.ts `cutPatch`) */
-  readonly leaderMat: THREE.MeshStandardMaterial;
+
 
   constructor(
     public grid: NestGrid,
@@ -99,10 +99,10 @@ export class CanopyTerrain implements AreaTerrain {
     }
     this.sag = new Float32Array(li);
     this.woodMat = woodMaterial(maps);
-    this.leaderMat = woodMaterial(maps, true);
     const mats = leafMaterials(maps);
     this.foliage = buildFoliage(data, maps, (x, y) => this.rawFloor(x, y), mats);
-    this.wood = buildWood(data, this.woodMat, this.foliage.fineTwigs, this.leaderMat);
+    // (each tree's leader its own fading bark: woodMesh.ts leaderPatch)
+    this.wood = buildWood(data, this.woodMat, this.foliage.fineTwigs, (sk) => woodMaterial(maps, leaderShape(sk)));
     this.coverTex = this.bakeCover(this.foliage.cover);
     this.group.add(this.wood, this.foliage.group, this.sites);
     let tris = 0;

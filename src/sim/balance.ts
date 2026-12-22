@@ -1659,14 +1659,15 @@ export const TREES = {
   trunkThick: 0.4,
   trunkThickMax: 16,
   /**
-   * The leader (user 2026-12-20: "make the stump continue to go up … we won't go higher, just to make it look similar to
-   * a real tree"): the trunk rises on past its crotch, the limbs leaving its sides, up to the crown's top tier (on a crown
-   * whose crotch is its top tier, `leaderStub` tiers), where it splits into a few small top branches — never walked.
-   * Its radius where it leaves the crotch × the trunk's there; the flare at its foot reaches out by `leaderFillet` × that
-   * radius, and the crotch's walkable ring starts there and is at least `ringMin` mm wide (ants walk round the leader).
+   * The leader (user 2026-12-20/21: "make the stump continue to go up … the trunk should keep rising and look thick like
+   * normal trees do"): the trunk rises on past its crotch, thick, the limbs leaving its sides; at the crown's top tier (on
+   * a crown whose crotch is its top tier, `leaderStub` tiers up) it divides into stems that rise on and fade out
+   * (render/trees/leader.ts) — never walked. Its radius where it leaves the crotch × the trunk's there; the cove at its
+   * foot reaches out by `leaderFillet` × that radius, and the crotch's walkable ring starts there and is at least
+   * `ringMin` mm wide (ants walk round the leader).
    */
-  leaderShare: 0.5,
-  leaderFillet: 0.6,
+  leaderShare: 0.7,
+  leaderFillet: 0.2,
   ringMin: 15,
   leaderStub: 0.75,
   /** a crown reaching this far (mm) or more gets one tier more than its style's */

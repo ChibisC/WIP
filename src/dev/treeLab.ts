@@ -4,6 +4,7 @@ import { globalUniforms } from '../render/shaderPatch';
 import { installShadowOnly } from '../render/shadowOnly';
 import { bakeTreeMaps, BARK_LAYER } from '../render/trees/barkBake';
 import { buildWood, canopyCut, woodMaterial } from '../render/trees/woodMesh';
+import { leaderShape } from '../render/trees/leader';
 import { addLeafPrepass, buildFoliage, leafMaterials } from '../render/trees/foliage';
 import { crownSkeleton, linkHeadings, paintCanopy } from '../sim/treeCrowns';
 import type { CanopyData } from '../sim/trees';
@@ -115,7 +116,7 @@ export function runTreeLab(canvas: HTMLCanvasElement, q: URLSearchParams): void 
       const j = Math.floor(y / cell);
       return i < 0 || j < 0 || i >= W || j >= W ? -1 : floor.h[j * W + i];
     });
-    scene.add(buildWood(data, woodMaterial(maps), f.fineTwigs, woodMaterial(maps, true)), f.group);
+    scene.add(buildWood(data, woodMaterial(maps), f.fineTwigs, (s2) => woodMaterial(maps, leaderShape(s2))), f.group);
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x55603f, roughness: 1 }));
     ground.position.set(600, -TREES.height, 600);
     ground.receiveShadow = true;

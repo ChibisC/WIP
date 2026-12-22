@@ -34,4 +34,6 @@ Stills in `shots/v2/` (render only; `scratchpad` probe `look.py` per map with an
 - `lab/round4_*.jpg`, `round4/*.jpg` — round 4 (the user, 2026-12-20): the trunk rising on past its crotch to a leafy top
   (the leader, `render/trees/leader.ts`), each species from above and from the side, round 3 beside it
   (`tests/browser/trees_lab.py`), and every tree in a match at the opening zoom and far (`tests/browser/trees_game.py`).
+- `lab/round5_*.jpg`, `round5/*.jpg` — round 5 (the user's ratings, 2026-12-21): the thick trunk dividing into leafy
+  stems that fade out above the crown, each species beside round 4, and trees in a match.
 References (descriptions and numbers, no photos): `references.md`.

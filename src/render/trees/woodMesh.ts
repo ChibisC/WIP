@@ -5,7 +5,7 @@ import { TREES as T } from '../../sim/balance';
 import { addPatch, dapplePatch, globalUniforms, WORLD_POS_PATCH } from '../shaderPatch';
 import { BARK_COUNT, BARK_LAYER, BARK_TILE, TreeMaps } from './barkBake';
 import { shadowOnly } from '../shadowOnly';
-import { leaderShape } from './leader';
+import { LeaderShape, leaderShape } from './leader';
 
 /**
  * Trees v2 (CHANGE_PLAN §trees-2026-11-21.2): the crowns' skeletons (sim/treeCrowns.ts) as round 3D wood.
@@ -276,7 +276,8 @@ export function crotchShape(sk: CrownSkel): CrotchShape {
   for (const p of sk.pieces) if (p.kind === 'limb' && p.parent < 0) rl = Math.max(rl, p.nodes[0].r);
   const Rc = sk.topR / T.walkShare;
   // (the rim: out by most of the thickest limb's radius, within the dome's steep part)
-  const rhoR = Math.max(rCol * 1.1, Math.min(0.78 * Rc, rCol + 0.6 * rl));
+  // (and past the walked ring round the leader, so all of it lies on the dome)
+  const rhoR = Math.max(rCol * 1.1, Math.min(0.78 * Rc, rCol + 0.6 * rl), sk.topR + 2);
   const yR = sk.topZ - floorDrop(Rc, rhoR / Rc);
   // (the swelling starts well below the thickest limb's underside and is most of the way out by it, so it shows under
   // the limbs as the trunk widening into them)
@@ -420,17 +421,19 @@ function trunk(g: Geo, gl: Geo, sk: CrownSkel, p: WoodPiece, layer: number, lod:
     // (out past the round rim — under a limb, inside it — the dome keeps the rim's height)
     rings.push({ rho: rhoOf, y: (j) => crotchDomeY(c, Math.min(c.rhoR, rhoOf(j))), wear: w });
   }
-  // (inside, at the crotch's height: the wood's cross-section, seen only where the leader is see-through)
+  // (inside, at the crotch's height: the dome carried on across the leader's foot, an upper side like the ring's — what
+  // shows where the leader fades)
   {
     const base = g.n;
-    vP.set(c.x, sk.topZ - 0.3, c.y);
+    const yD = crotchDomeY(c, 0) - 0.3;
+    vP.set(c.x, yD, c.y);
     vn.set(0, 1, 0);
     vt.set(1, 0, 0);
-    g.vert(vP, vn, vt, ou, 0, 0, sk.holeR, layer, 0);
+    g.vert(vP, vn, vt, ou, 0, 1, sk.holeR, layer, 0);
     for (let j = 0; j <= R; j++) {
       const phi = (2 * Math.PI * j) / R;
-      vP.set(c.x + Math.cos(phi) * sk.holeR * 0.99, sk.topZ - 0.3, c.y + Math.sin(phi) * sk.holeR * 0.99);
-      g.vert(vP, vn, vt, ou + Math.cos(phi) * sk.holeR, Math.sin(phi) * sk.holeR, 0, sk.holeR, layer, 0);
+      vP.set(c.x + Math.cos(phi) * sk.holeR * 0.99, yD, c.y + Math.sin(phi) * sk.holeR * 0.99);
+      g.vert(vP, vn, vt, ou + Math.cos(phi) * sk.holeR, Math.sin(phi) * sk.holeR, 1, sk.holeR, layer, 0);
     }
     for (let j = 0; j < R; j++) g.idx.push(base, base + 2 + j, base + 1 + j);
   }
@@ -534,13 +537,15 @@ function trunk(g: Geo, gl: Geo, sk: CrownSkel, p: WoodPiece, layer: number, lod:
 
 /** The wood of every crown and bough: chunks of LODs, ready to add to the canopy's group. */
 /**
- * `cutMaterial` draws the leaders (leader.ts: the trunks rising on past their crotches, their top branches) — the same
- * bark, see-through where one hides the view's centre (`cutPatch`); without it they get `material`.
+ * `leaderMaterial(sk)` draws a tree's leader (leader.ts: the trunk rising on past its crotch, its stems and their leafy
+ * branches) — the same bark, fading (`leaderPatch`, `woodMaterial(maps, leaderShape(sk))`); without it they get `material`.
+ * The leaders cast no shadows (they fade out above).
  */
-export function buildWood(data: CanopyData, material: THREE.Material, extra: ReadonlyArray<{ piece: WoodPiece; tree: number }> = [], cutMaterial: THREE.Material = material): THREE.Group {
+export function buildWood(data: CanopyData, material: THREE.Material, extra: ReadonlyArray<{ piece: WoodPiece; tree: number }> = [], leaderMaterial?: (sk: CrownSkel) => THREE.Material): THREE.Group {
   const group = new THREE.Group();
   group.name = 'canopyWood';
   const CELL = 256;
+  const leaderMats = new Map<CrownSkel, THREE.Material>();
   type Chunk = { key: string; parts: Array<{ p: WoodPiece; sk: CrownSkel | null; seed: number; flare: boolean; s0: number; collar?: Collar }> };
   const chunks = new Map<string, Chunk>();
   const put = (key: string, p: WoodPiece, sk: CrownSkel | null, seed: number, flare: boolean, s0 = 0, collar?: Collar) => {
@@ -551,9 +556,10 @@ export function buildWood(data: CanopyData, material: THREE.Material, extra: Rea
   data.skels.forEach((sk, ti) => {
     const cr = sk.pieces.length ? crotchShape(sk) : null;
     // the leader's top branches: with its trunk (swollen where they leave the top)
-    // (the first is the column carried on: drawn with the trunk; the others swollen where they leave it)
+    // (the first stem is the column carried on: drawn with the trunk; the others meet it without collars, codominant;
+    // the side branches swollen where they leave their stems)
     leaderShape(sk).tops.forEach((p, i) => {
-      if (p.parent !== -2) put(`t${ti}`, p, sk, ti * 1000 + 900 + i, true);
+      if (p.parent !== -2) put(`t${ti}`, p, sk, ti * 1000 + 900 + i, p.parent === -3);
     });
     sk.pieces.forEach((p, pi) => {
       if (p.kind === 'trunk') return put(`t${ti}`, p, sk, ti * 1000 + pi, false);
@@ -640,7 +646,13 @@ export function buildWood(data: CanopyData, material: THREE.Material, extra: Rea
         if (!centre) centre = geo.boundingSphere!.center.clone();
         geo.translate(-centre.x, -centre.y, -centre.z);
         geo.computeBoundingSphere();
-        const m = new THREE.Mesh(geo, w ? cutMaterial : material);
+        const lsk = w ? c.parts.find((pt) => pt.p.kind === 'leader' || pt.p.kind === 'trunk')?.sk : null;
+        let mat = material;
+        if (w && lsk && leaderMaterial) {
+          if (!leaderMats.has(lsk)) leaderMats.set(lsk, leaderMaterial(lsk));
+          mat = leaderMats.get(lsk)!;
+        }
+        const m = new THREE.Mesh(geo, mat);
         m.castShadow = false;
         m.receiveShadow = true;
         m.userData.noShadow = true;
@@ -650,6 +662,7 @@ export function buildWood(data: CanopyData, material: THREE.Material, extra: Rea
       if (!centre || !coarse) continue;
       lod.position.copy(centre);
       group.add(lod);
+      if (w) continue;
       const sh = new THREE.Mesh(coarse, material);
       sh.name = 'woodShadow';
       sh.castShadow = true;
@@ -722,42 +735,56 @@ export function hazePatch(): import('../shaderPatch').ShaderPatch {
 }
 
 /**
- * The leaders see-through where they hide the view's centre (user 2026-12-20): a leader's fragment nearer the camera
- * than the camera's target and within a small window round the line to it (14 mm at the target's distance) — or very
- * near the camera — is dropped in a dither that fades in over the window's edge. `uCutFocus` is the camera's target (view.ts sets it each frame in the
- * trees); `uCutOn` 0 turns it off.
+ * The leaders' fade (user 2026-12-21: "up out of view, fading" and "fade softly"): a leader (leader.ts) fades out with
+ * height over its `fadeY0`–`fadeY1` (`uFadeY`, per tree), and where it stands in front of the camera's target (above
+ * the target's height, within 22–50 mm of the line to it at its distance), near the camera, and in the upper part of the
+ * view's height (`LEADER_FADE_GLSL`). Its wood is drawn blended (`transparent`, after the opaque scene, so what is behind
+ * shows through); its leaves shrink away instead (foliage.ts `leaderLeafPatch`). `uCutFocus` is the camera's target
+ * (view.ts sets it each frame in the trees); `uCutOn` 0 leaves only the height fade.
  */
 export const canopyCut = {
   uCutFocus: { value: new THREE.Vector3() },
   uCutOn: { value: 0 },
 };
 
-export function cutPatch(): import('../shaderPatch').ShaderPatch {
+/** a leader's fade uniforms: the shared view ones and its own height band */
+export function leaderUniforms(fadeY0: number, fadeY1: number): Record<string, { value: unknown }> {
+  return { ...canopyCut, uFadeY: { value: new THREE.Vector2(fadeY0, fadeY1) } };
+}
+
+/** the fade (1 whole … 0 gone) at a world point: the height band, the soft window, near the camera, high in the view */
+export const LEADER_FADE_GLSL = /* glsl */ `
+uniform vec3 uCutFocus; uniform float uCutOn; uniform vec2 uFadeY;
+float leaderFadeAt(vec3 p) {
+  float h = clamp((p.y - uFadeY.x) / max(1.0, uFadeY.y - uFadeY.x), 0.0, 1.0);
+  float a = 1.0 - h * h * (3.0 - 2.0 * h);
+  if (uCutOn > 0.5) {
+    vec3 cv = uCutFocus - cameraPosition;
+    float cL = length(cv);
+    vec3 cd = cv / max(cL, 1e-3);
+    vec3 cw = p - cameraPosition;
+    float ca = dot(cw, cd);
+    // (in front of the target and above its height: gone within 22 mm of the line to it at its distance, whole by 50)
+    float front = smoothstep(cL - 2.0, cL - 14.0, ca) * smoothstep(uCutFocus.y + 1.0, uCutFocus.y + 6.0, p.y);
+    float win = 1.0 - smoothstep(22.0, 50.0, length(cw - cd * ca) * cL / max(ca, 1e-3));
+    a *= 1.0 - front * win;
+    // (near the camera, and in the upper part of the view’s height between the target’s and the camera’s: 0.35–0.55 of the way up)
+    a *= smoothstep(0.14 * cL, 0.26 * cL, ca);
+    float f = (p.y - uCutFocus.y) / max(10.0, cameraPosition.y - uCutFocus.y);
+    a *= 1.0 - smoothstep(0.35, 0.55, f);
+  }
+  return a;
+}
+`;
+
+export function leaderPatch(fadeY0: number, fadeY1: number): import('../shaderPatch').ShaderPatch {
   return {
-    key: 'leaderCut',
-    uniforms: canopyCut,
-    fragmentHeader: 'uniform vec3 uCutFocus; uniform float uCutOn;',
+    key: 'leaderFade',
+    uniforms: leaderUniforms(fadeY0, fadeY1),
+    fragmentHeader: LEADER_FADE_GLSL + 'float _leadA = 1.0;',
     fragment: [
-      [
-        '#include <clipping_planes_fragment>',
-        `#include <clipping_planes_fragment>
-        if (uCutOn > 0.5) {
-          vec3 _cv = uCutFocus - cameraPosition;
-          float _cL = length(_cv);
-          vec3 _cd = _cv / max(_cL, 1e-3);
-          vec3 _cw = vWP - cameraPosition;
-          float _ca = dot(_cw, _cd);
-          // (in front of the target and above its height only: a window 14 mm round it at its distance — a few ants' room — fading out by 24;
-          // and anything within a fifth of the way to it)
-          float _front = smoothstep(_cL - 2.0, _cL - 14.0, _ca) * smoothstep(uCutFocus.y + 1.0, uCutFocus.y + 5.0, vWP.y);
-          float _cone = 1.0 - smoothstep(14.0, 24.0, length(_cw - _cd * _ca) * _cL / max(_ca, 1e-3));
-          float _near = 1.0 - smoothstep(0.14 * _cL, 0.26 * _cL, _ca);
-          float _cut = _front * max(_cone, _near);
-          int _bi = int(mod(gl_FragCoord.x, 4.0)) + 4 * int(mod(gl_FragCoord.y, 4.0));
-          float _bt = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0)[_bi] / 16.0 + 0.03;
-          if (1.0 - _cut < _bt) discard;
-        }`,
-      ],
+      ['#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n_leadA = leaderFadeAt(vWP);\nif (_leadA < 0.004) discard;'],
+      ['#include <opaque_fragment>', 'diffuseColor.a *= _leadA;\n#include <opaque_fragment>'],
     ],
   };
 }
@@ -767,7 +794,7 @@ export function cutPatch(): import('../shaderPatch').ShaderPatch {
  * wood, lichen crusts on the ridges, the walked tops worn smooth and paler, a knot or a bore hole now and then, the
  * furrows and the undersides shaded; dappled sun.
  */
-export function woodMaterial(maps: TreeMaps, cut = false): THREE.MeshStandardMaterial {
+export function woodMaterial(maps: TreeMaps, leader?: LeaderShape): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0, envMapIntensity: 0.4 });
   addPatch(mat, WORLD_POS_PATCH);
   addPatch(mat, dapplePatch());
@@ -862,7 +889,10 @@ float barkRough = 0.9; vec4 barkN = vec4(0.5, 0.5, 0.5, 1.0); float barkMoss = 0
   });
   addPatch(mat, coverPatch());
   addPatch(mat, hazePatch());
-  // (the leaders' copy: see-through at the view's centre)
-  if (cut) addPatch(mat, cutPatch());
+  // (a leader's copy: fading out up high and softly where it hides the view's centre, blended)
+  if (leader) {
+    addPatch(mat, leaderPatch(leader.fadeY0, leader.fadeY1));
+    mat.transparent = true;
+  }
   return mat;
 }

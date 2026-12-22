@@ -2365,3 +2365,15 @@ near center". Branch `trees/v2-leader` off `feature/trees-v2` (fe53cef).
 - Section renamed `§38` → `§trees-2026-11-21` (main's §38 is performance v6).
 - Checks: `tools/trees-check.ts` and `tests/trees.ts` (climbs arrive on the ring, nothing inside the leader),
   determinism clean. Stills: `docs/trees/shots/v2/lab/round4_*.jpg`, `docs/trees/shots/v2/round4/`.
+
+## 2026-12-21 — Trees v2, round 5: a thick trunk rising out of view (CHANGE_PLAN §trees-2026-11-21.3e; in review)
+The user's ratings: R5 3 "it looks so off, the trunk should keep rising and look thick like normal trees do. look up how
+they usually look like … do some research. but also dont make it affect viusal gameplay"; R6 3 "more"; R7 3; D4 changes.
+Picks (asked): "up out of view, fading", "fade softly".
+- The trunk stays thick past its crotch and divides at the top tier into two or three near-equal stems (da Vinci's rule)
+  with leafy side branches, rising and fading out above the highest walking level; where it is in front of the spot
+  looked at, near the camera or high in the view it fades away (smooth, no dots); its leaves shrink away and never hang
+  over a walkway. Thicker leader in the sim (`leaderShare` 0.7, `leaderFillet` 0.2).
+- The review page saves every score, decision and note by itself (the user's round-3 note had never saved).
+- Checks: `tools/trees-check.ts`, `tests/trees.ts`, determinism clean.
+

@@ -2142,6 +2142,24 @@ view's centre).
 - Checks: `tools/trees-check.ts` (each climb arrives on the ring, no floor inside the leader), `tests/trees.ts`;
   stills `tests/browser/trees_lab.py` (lab, per species) and `tests/browser/trees_game.py` (each tree in a match).
 
+### §trees-2026-11-21.3e Round 5 (the user's ratings, 2026-12-21: R5 3 "it looks so off, the trunk should keep rising and look thick like normal trees do … do some research. but also dont make it affect visual gameplay"; R6 3 "more"; R7 3; D4 changes)
+Picks (asked): the trunk and its stems keep rising **up out of view, fading**; where it is in front of the spot looked at
+it **fades softly** (no dots). The review page now saves every score, decision and note by itself.
+- Research (decurrent crowns: the trunk divides part way up into codominant stems about as thick as it; da Vinci's rule,
+  the stems' cross-sections adding up to the trunk's; branch collars only where a branch is under half its stem's
+  width): `render/trees/leader.ts` rewritten — the column barely tapering (0.94) up to the top tier, dividing into stems
+  per style (`STEMS`: oak 3, beech 2, willow 3, rainforest 2 with one carrying the trunk straight on, acacia 3 spread
+  wide), each rising steeply, with leafy side branches a golden angle apart; codominant stems without collars, side
+  branches with them. Thicker in the sim: `TREES.leaderShare` 0.7, `leaderFillet` 0.2 (the ring still `ringMin` wide;
+  `crotchShape` keeps the bulb's rim past the ring).
+- The fade (`woodMesh.ts LEADER_FADE_GLSL`, per tree `leaderUniforms`): out over `fadeY0`–`fadeY1` (0.8–2.2 tiers over
+  the split), gone within 22 mm of the line to the camera's target (whole by 50), near the camera, and 0.35–0.55 of the
+  way up from the target's height to the camera's. The wood is blended (`transparent`, no shadows); the leaves shrink
+  to their stalks instead (`foliage.ts leaderLeafPatch`, the pre-pass too), keep off the walkways like all small
+  leaves, and acacia's leader has no thorns. The dotted window (`cutPatch`) is gone. Inside: the dome carried across
+  the leader's foot.
+- Stills: `docs/trees/shots/v2/lab/round5_*`, `docs/trees/shots/v2/round5/`.
+
 ### §trees-2026-11-21.4 Verify
 Validator + `tests/trees.ts`; `npm test`, determinism check, build; golden set identical outside the trees; LAN
 two-tab in sync with the layer on; render-only sheets in `docs/trees/shots/`; a review page for the user's rating
